@@ -1,0 +1,72 @@
+use crate::sources::Sources;
+use anyhow::{Context, Result, ensure};
+use spell_text::LookupKey;
+use std::collections::BTreeMap;
+use std::io::BufRead;
+
+pub struct Lexicon {
+    counts: BTreeMap<LookupKey, u32>,
+}
+
+impl Lexicon {
+    pub fn read(inventory: impl BufRead, sentences: impl BufRead) -> Result<Self> {
+        let counts = {
+            let mut counts = BTreeMap::new();
+
+            for line in inventory.lines() {
+                let key = LookupKey::new(&line.context("Cannot read ESDB entry")?);
+                ensure!(!key.as_str().is_empty(), "Empty ESDB lookup key");
+                counts.insert(key, 0u32);
+            }
+
+            for line in sentences.lines() {
+                let row = line.context("Cannot read Leipzig sentence")?;
+                for token in Sources::sentence_tokens(&row)? {
+                    if let Some(count) = counts.get_mut(token.key()) {
+                        *count = count.checked_add(1).context("Unigram count exceeds u32")?;
+                    }
+                }
+            }
+            counts
+        };
+        Ok(Self { counts })
+    }
+
+    pub fn contains(&self, key: &LookupKey) -> bool {
+        self.counts.contains_key(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_spellings_normalize_together_then_counts_should_share_one_sorted_entry() -> Result<()> {
+        let inventory = "Résumé\r\nDon't\r\nresume\r\n";
+        let sentences = "1\tRésumé, RESUME!\n2\tDon't forget your re\u{301}sume\u{301}.\n";
+
+        let lexicon = Lexicon::read(inventory.as_bytes(), sentences.as_bytes())?;
+
+        let entries: Vec<_> = lexicon.counts.into_iter().collect();
+        assert_eq!(
+            entries,
+            [(LookupKey::new("don't"), 1), (LookupKey::new("resume"), 3)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn when_corpus_and_inventory_differ_then_membership_should_follow_inventory() -> Result<()> {
+        let inventory = "color\nflight\n";
+        let sentences = "1\tColour in flight.\n";
+
+        let lexicon = Lexicon::read(inventory.as_bytes(), sentences.as_bytes())?;
+
+        assert_eq!(
+            lexicon.counts,
+            BTreeMap::from([(LookupKey::new("color"), 0), (LookupKey::new("flight"), 1)])
+        );
+        Ok(())
+    }
+}

@@ -1,0 +1,37 @@
+use anyhow::{Context, Result};
+use spell_text::Tokenizer;
+use std::fs::File;
+use std::io::BufReader;
+use std::path::Path;
+
+pub struct Sources {
+    pub inventory: BufReader<File>,
+    pub unigram_sentences: BufReader<File>,
+    pub phrase_sentences: BufReader<File>,
+    pub spelling_pairs: BufReader<File>,
+}
+
+impl Sources {
+    pub fn open(directory: &Path) -> Result<Self> {
+        let open = |name: &str| {
+            let path = directory.join(name);
+            File::open(&path)
+                .map(BufReader::new)
+                .with_context(|| format!("Cannot open source {}", path.display()))
+        };
+
+        Ok(Self {
+            inventory: open("en_US.txt")?,
+            unigram_sentences: open("eng_wikipedia_2016_100K-sentences.txt")?,
+            phrase_sentences: open("eng_wikipedia_2016_300K-sentences.txt")?,
+            spelling_pairs: open("spelling-pairs.tsv")?,
+        })
+    }
+
+    pub fn sentence_tokens(row: &str) -> Result<Tokenizer<'_>> {
+        let (_, sentence) = row
+            .split_once('\t')
+            .context("Missing Leipzig sentence text")?;
+        Ok(Tokenizer::new(sentence))
+    }
+}

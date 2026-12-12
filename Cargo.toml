@@ -36,6 +36,8 @@ cargo_common_metadata = "warn"
 absolute_paths = "warn"
 
 [workspace.dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
 sha2 = { version = "0.11.3", default-features = false }
 spell-db = { path = "crates/spell-db", version = "0.1.0" }
 spell-text = { path = "crates/spell-text", version = "0.1.0" }

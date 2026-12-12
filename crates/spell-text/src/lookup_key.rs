@@ -1,31 +1,22 @@
-use unicode_normalization::UnicodeNormalization;
-use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
+use crate::normalizer::{NormalizedString, Normalizer};
 
 /// Normalized text for inventory entries, corpus counts, spelling pairs, and queries.
 /// A key can also represent a partial word or an empty prefix.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct LookupKey(String);
+pub struct LookupKey(NormalizedString);
 
 impl LookupKey {
     /// Lowercases, maps U+2019 to an ASCII apostrophe, then removes nonspacing marks after NFD.
     pub fn new(text: &str) -> Self {
-        if text.is_ascii() {
-            return Self(text.to_ascii_lowercase());
-        }
-
-        let normalized = text
-            .to_lowercase()
-            .chars()
-            .map(|c| if c == '’' { '\'' } else { c })
-            .nfd()
-            .filter(|c| c.general_category() != GeneralCategory::NonspacingMark)
-            .collect();
-
-        Self(normalized)
+        Self(Normalizer::normalize(text))
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        self.0.as_str()
+    }
+
+    pub(crate) fn from_normalized(text: NormalizedString) -> Self {
+        Self(text)
     }
 }
 

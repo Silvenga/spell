@@ -23,7 +23,6 @@ impl<'a> LexiconFrame<'a> {
         self.digest
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.9"))]
     pub fn open_correction<'index>(
         &self,
         bytes: &'index [u8],

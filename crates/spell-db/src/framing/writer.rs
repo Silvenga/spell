@@ -9,7 +9,6 @@ impl Writer {
         Self::write(ArtifactKind::Lexicon, Header::NO_LEXICON_DIGEST, sections)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.9"))]
     pub fn correction(lexicon: &LexiconFrame, sections: &[&[u8]]) -> Result<Vec<u8>, WriteError> {
         Self::write(ArtifactKind::Correction, lexicon.digest(), sections)
     }

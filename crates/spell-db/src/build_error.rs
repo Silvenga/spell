@@ -20,6 +20,18 @@ pub enum BuildError {
     DuplicateContinuation(usize),
     #[error("completion records exceed the v1 size limit")]
     CompletionOverflow,
+    #[error("cannot encode {0:?} in an inventory edit prefix")]
+    InvalidEditSymbol(char),
+    #[error("edit index exceeds the v1 size limit")]
+    EditIndexOverflow,
+    #[error("non-ASCII inventory word at lexical ID {0} cannot be encoded phonetically")]
+    NonAsciiWord(usize),
+    #[error("phonetic index exceeds the v1 size limit")]
+    PhoneticIndexOverflow,
+    #[error("misspelling target {0:?} is absent from the lexicon")]
+    UnknownMisspellingTarget(String),
+    #[error("misspelling targets exceed the v1 size limit")]
+    MisspellingTargetOverflow,
     #[error("could not allocate a builder buffer")]
     Allocation(#[from] TryReserveError),
     #[error(transparent)]

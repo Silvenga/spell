@@ -57,14 +57,11 @@ impl<'a> Lexicon<'a> {
     }
 
     pub fn word(&self, id: LexicalId) -> Option<&'a str> {
-        self.words.get(id.0 as usize)
+        self.words.get(id.index())
     }
 
     pub fn frequency(&self, id: LexicalId) -> Option<u32> {
-        self.counts
-            .get(id.0 as usize)
-            .copied()
-            .map(u32::from_le_bytes)
+        self.counts.get(id.index()).copied().map(u32::from_le_bytes)
     }
 
     pub fn prefix_range(&self, prefix: &LookupKey) -> LexicalRange {
@@ -86,8 +83,12 @@ impl LexicalId {
         self.0.to_le_bytes()
     }
 
-    fn from_index(index: usize) -> Self {
+    pub(crate) fn from_index(index: usize) -> Self {
         Self(u32::try_from(index).expect("v1 word positions fit in u32"))
+    }
+
+    pub(crate) fn index(self) -> usize {
+        self.0 as usize
     }
 }
 
@@ -100,7 +101,7 @@ impl LexicalRange {
     }
 
     pub fn contains(&self, id: LexicalId) -> bool {
-        self.0.contains(&(id.0 as usize))
+        self.0.contains(&id.index())
     }
 
     pub(crate) fn bounds(&self) -> &Range<usize> {

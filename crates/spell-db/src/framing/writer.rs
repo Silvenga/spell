@@ -14,7 +14,6 @@ impl Writer {
         Self::write(ArtifactKind::Correction, lexicon.digest(), sections)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.10"))]
     pub fn completion(lexicon: &LexiconFrame, sections: &[&[u8]]) -> Result<Vec<u8>, WriteError> {
         Self::write(ArtifactKind::Completion, lexicon.digest(), sections)
     }

@@ -36,6 +36,10 @@ impl<'a> Lexicon<'a> {
         self.frame.digest()
     }
 
+    pub(crate) fn frame(&self) -> &LexiconFrame<'a> {
+        &self.frame
+    }
+
     pub fn len(&self) -> usize {
         self.words.len()
     }
@@ -73,12 +77,21 @@ impl<'a> Lexicon<'a> {
 pub struct LexicalId(u32);
 
 impl LexicalId {
+    pub(crate) fn from_le_bytes(bytes: [u8; 4]) -> Self {
+        Self(u32::from_le_bytes(bytes))
+    }
+
+    #[cfg(feature = "writer")]
+    pub(crate) fn to_le_bytes(self) -> [u8; 4] {
+        self.0.to_le_bytes()
+    }
+
     fn from_index(index: usize) -> Self {
         Self(u32::try_from(index).expect("v1 word positions fit in u32"))
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct LexicalRange(Range<usize>);
 
 impl LexicalRange {
@@ -88,6 +101,10 @@ impl LexicalRange {
 
     pub fn contains(&self, id: LexicalId) -> bool {
         self.0.contains(&(id.0 as usize))
+    }
+
+    pub(crate) fn bounds(&self) -> &Range<usize> {
+        &self.0
     }
 }
 

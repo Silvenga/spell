@@ -95,6 +95,42 @@ impl Fixtures {
         bytes
     }
 
+    pub fn empty_completion() -> Vec<u8> {
+        let mut bytes = Self::header(
+            [1, 3, 128, 4],
+            Self::LEXICON_DIGEST,
+            &[
+                [1, 120, 0, 1],
+                [2, 120, 1, 4],
+                [3, 128, 0, 12],
+                [4, 128, 0, 8],
+            ],
+        );
+        bytes.extend([0; 8]); // String offset and padding
+        bytes
+    }
+
+    pub fn two_contexts() -> Vec<u8> {
+        let mut bytes = Self::header(
+            [1, 3, 192, 4],
+            Self::LEXICON_DIGEST,
+            &[
+                [1, 120, 6, 1],
+                [2, 128, 3, 4],
+                [3, 144, 2, 12],
+                [4, 168, 3, 8],
+            ],
+        );
+        bytes.extend_from_slice(b"oftime");
+        bytes.extend([0; 2]);
+        bytes.extend([0, 2, 6].into_iter().flat_map(u32::to_le_bytes));
+        bytes.extend([0; 4]);
+        // "of" -> a (3), cat (5). "time of" -> cat (2).
+        bytes.extend([0, 1, 0, 2, 1, 2].into_iter().flat_map(u32::to_le_bytes));
+        bytes.extend([0, 3, 1, 5, 1, 2].into_iter().flat_map(u32::to_le_bytes));
+        bytes
+    }
+
     fn header(fields: [u32; 4], digest: Sha256Digest, directory: &[[u32; 4]]) -> Vec<u8> {
         let mut bytes = b"SPELLIDX".to_vec();
         bytes.extend(fields.into_iter().flat_map(u32::to_le_bytes));

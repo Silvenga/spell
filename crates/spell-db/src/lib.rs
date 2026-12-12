@@ -1,5 +1,6 @@
 #[cfg(feature = "writer")]
 mod build_error;
+mod completion;
 mod framing;
 mod lexicon;
 #[cfg(feature = "writer")]
@@ -10,6 +11,9 @@ mod string_table_builder;
 
 #[cfg(feature = "writer")]
 pub use build_error::BuildError;
+#[cfg(feature = "writer")]
+pub use completion::CompletionBuilder;
+pub use completion::{CompletionError, CompletionIndex, ContinuationBucket, GlobalCandidates};
 #[cfg(feature = "writer")]
 pub use framing::WriteError;
 pub use framing::{LayoutError, ReadError};

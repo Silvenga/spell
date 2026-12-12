@@ -32,7 +32,6 @@ impl<'a> LexiconFrame<'a> {
         self.open_index(bytes, ArtifactKind::Correction, expected)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.10"))]
     pub fn open_completion<'index>(
         &self,
         bytes: &'index [u8],
@@ -41,7 +40,6 @@ impl<'a> LexiconFrame<'a> {
         self.open_index(bytes, ArtifactKind::Completion, expected)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.9"))]
     fn open_index<'index>(
         &self,
         bytes: &'index [u8],

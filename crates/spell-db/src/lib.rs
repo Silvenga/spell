@@ -3,12 +3,8 @@ mod build_error;
 mod completion;
 mod corrections;
 mod framing;
-mod lexicon;
-#[cfg(feature = "writer")]
-mod lexicon_builder;
-mod string_table;
-#[cfg(feature = "writer")]
-mod string_table_builder;
+mod inventory;
+mod strings;
 
 #[cfg(feature = "writer")]
 pub use build_error::BuildError;
@@ -24,9 +20,9 @@ pub use corrections::{
 #[cfg(feature = "writer")]
 pub use framing::WriteError;
 pub use framing::{LayoutError, ReadError};
-pub use lexicon::{LexicalId, LexicalRange, Lexicon, LexiconError};
 #[cfg(feature = "writer")]
-pub use lexicon_builder::LexiconBuilder;
-pub use string_table::StringTableError;
+pub use inventory::LexiconBuilder;
+pub use inventory::{LexicalId, LexicalRange, Lexicon, LexiconError};
+pub use strings::StringTableError;
 
 pub type Sha256Digest = [u8; 32];

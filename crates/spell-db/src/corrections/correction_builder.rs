@@ -1,5 +1,6 @@
-use crate::corrections::{EditIndexBuilder, MisspellingIndexBuilder, PhoneticIndexBuilder};
-use crate::framing::Writer;
+use crate::corrections::{
+    CorrectionSections, EditIndexBuilder, MisspellingIndexBuilder, PhoneticIndexBuilder,
+};
 use crate::{BuildError, Lexicon};
 use spell_text::LookupKey;
 
@@ -14,20 +15,18 @@ impl CorrectionBuilder {
         let edits = EditIndexBuilder::build(lexicon)?;
         let phonetics = PhoneticIndexBuilder::build(lexicon)?;
         let misspellings = MisspellingIndexBuilder::build(lexicon, pairs)?;
-        Ok(Writer::correction(
-            lexicon.frame(),
-            &[
-                edits.directory(),
-                edits.postings(),
-                phonetics.forward(),
-                phonetics.directory(),
-                phonetics.postings(),
-                misspellings.queries().blob(),
-                misspellings.queries().offsets(),
-                misspellings.starts(),
-                misspellings.targets(),
-            ],
-        )?)
+        let sections = CorrectionSections {
+            edit_directory: edits.directory(),
+            edit_postings: edits.postings(),
+            phonetic_codes: phonetics.forward(),
+            phonetic_directory: phonetics.directory(),
+            phonetic_postings: phonetics.postings(),
+            misspelling_queries: misspellings.queries().blob(),
+            misspelling_offsets: misspellings.queries().offsets(),
+            target_starts: misspellings.starts(),
+            target_ids: misspellings.targets(),
+        };
+        Ok(sections.write(lexicon.frame())?)
     }
 }
 

@@ -1,11 +1,10 @@
+use crate::completion::{ContinuationRecord, ContinuationRecordBytes};
 use crate::{LexicalId, LexicalRange};
-
-pub type ContinuationRecord = [[u8; 4]; 2];
 
 /// The continuations of one exact context, ordered by lexical ID.
 #[derive(Debug)]
 pub struct ContinuationBucket<'a> {
-    pub(super) records: &'a [ContinuationRecord],
+    pub(super) records: &'a [ContinuationRecordBytes],
 }
 
 impl<'a> ContinuationBucket<'a> {
@@ -16,19 +15,22 @@ impl<'a> ContinuationBucket<'a> {
         let bounds = range.bounds();
         let lower_bound = |bound| {
             self.records
-                .partition_point(|[id, _]| (u32::from_le_bytes(*id) as usize) < bound)
+                .partition_point(|bytes| ContinuationRecord::read(bytes).id().index() < bound)
         };
         self.records[lower_bound(bounds.start)..lower_bound(bounds.end)]
             .iter()
-            .map(|[id, count]| (LexicalId::from_le_bytes(*id), u32::from_le_bytes(*count)))
+            .map(|bytes| {
+                let record = ContinuationRecord::read(bytes);
+                (record.id(), record.count)
+            })
     }
 
     pub fn count(&self, target: LexicalId) -> Option<u32> {
         let index = self
             .records
-            .binary_search_by_key(&target, |[id, _]| LexicalId::from_le_bytes(*id))
+            .binary_search_by_key(&target, |bytes| ContinuationRecord::read(bytes).id())
             .ok()?;
-        Some(u32::from_le_bytes(self.records[index][1]))
+        Some(ContinuationRecord::read(&self.records[index]).count)
     }
 }
 

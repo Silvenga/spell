@@ -1,14 +1,15 @@
 use crate::BuildError;
+use crate::strings::StringOffset;
 use spell_text::LookupKey;
 
 pub struct StringTableBuilder {
     blob: Vec<u8>,
-    offsets: Vec<[u8; 4]>,
+    offsets: Vec<StringOffset>,
 }
 
 impl StringTableBuilder {
     // The offsets section must fit N + 1 little-endian u32 values.
-    pub const MAX_KEYS: usize = u32::MAX as usize / size_of::<u32>() - 1;
+    pub const MAX_KEYS: usize = u32::MAX as usize / size_of::<StringOffset>() - 1;
 
     pub fn build<'a>(
         keys: impl ExactSizeIterator<Item = &'a LookupKey>,
@@ -51,8 +52,8 @@ impl StringTableBuilder {
         &self.blob
     }
 
-    pub fn offsets(&self) -> &[u8] {
-        self.offsets.as_flattened()
+    pub fn offsets(&self) -> &[StringOffset] {
+        &self.offsets
     }
 }
 

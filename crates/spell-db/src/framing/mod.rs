@@ -24,7 +24,7 @@ use layout::Layout;
 pub use layout_error::LayoutError;
 pub use lexicon_frame::LexiconFrame;
 pub use read_error::ReadError;
-use sections::Sections;
+pub use sections::Sections;
 #[cfg(feature = "writer")]
 pub use write_error::WriteError;
 #[cfg(feature = "writer")]

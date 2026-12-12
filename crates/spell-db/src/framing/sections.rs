@@ -1,5 +1,5 @@
 use crate::Sha256Digest;
-use crate::framing::{ArtifactKind, Layout, ReadError, SectionId};
+use crate::framing::{ArtifactKind, DirectoryEntry, Layout, ReadError, SectionId};
 
 #[derive(Debug)]
 pub struct Sections<'a> {
@@ -8,11 +8,6 @@ pub struct Sections<'a> {
 }
 
 impl<'a> Sections<'a> {
-    pub fn get(&self, id: SectionId) -> Option<&'a [u8]> {
-        let entry = self.layout.directory().get(id.checked_sub(1)? as usize)?;
-        Some(&self.bytes[entry.offset as usize..entry.end() as usize])
-    }
-
     pub fn read(
         bytes: &'a [u8],
         kind: ArtifactKind,
@@ -20,6 +15,27 @@ impl<'a> Sections<'a> {
     ) -> Result<Self, ReadError> {
         let layout = Layout::read(bytes, kind, lexicon_digest)?;
         Ok(Self { bytes, layout })
+    }
+
+    pub fn get(&self, id: SectionId) -> Option<&'a [u8]> {
+        Some(self.payload(self.entry(id)?))
+    }
+
+    pub fn records<const WIDTH: usize>(&self, id: SectionId) -> Option<&'a [[u8; WIDTH]]> {
+        let entry = self.entry(id)?;
+        if entry.width as usize != WIDTH {
+            return None;
+        }
+        let (records, _) = self.payload(entry).as_chunks::<WIDTH>();
+        Some(records)
+    }
+
+    fn entry(&self, id: SectionId) -> Option<&DirectoryEntry> {
+        self.layout.directory().get(id.checked_sub(1)? as usize)
+    }
+
+    fn payload(&self, entry: &DirectoryEntry) -> &'a [u8] {
+        &self.bytes[entry.offset as usize..entry.end() as usize]
     }
 }
 

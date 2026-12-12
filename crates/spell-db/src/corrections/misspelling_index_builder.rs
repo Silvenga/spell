@@ -1,14 +1,18 @@
-use crate::string_table_builder::StringTableBuilder;
+use crate::corrections::TargetStart;
+use crate::inventory::LexicalIdBytes;
+use crate::strings::StringTableBuilder;
 use crate::{BuildError, Lexicon};
 use spell_text::LookupKey;
 
 pub struct MisspellingIndexBuilder {
     queries: StringTableBuilder,
-    starts: Vec<[u8; 4]>,
-    targets: Vec<[u8; 4]>,
+    starts: Vec<TargetStart>,
+    targets: Vec<LexicalIdBytes>,
 }
 
 impl MisspellingIndexBuilder {
+    const MAX_TARGETS: usize = u32::MAX as usize / size_of::<LexicalIdBytes>();
+
     pub fn build<'a>(
         lexicon: &Lexicon,
         pairs: impl IntoIterator<Item = (&'a LookupKey, &'a LookupKey)>,
@@ -23,7 +27,7 @@ impl MisspellingIndexBuilder {
         }
         sorted.sort_unstable();
         sorted.dedup();
-        if sorted.len() > u32::MAX as usize / size_of::<u32>() {
+        if sorted.len() > Self::MAX_TARGETS {
             return Err(BuildError::MisspellingTargetOverflow);
         }
 
@@ -37,9 +41,7 @@ impl MisspellingIndexBuilder {
             }
             queries.try_reserve(1)?;
             queries.push(group[0].0);
-            for (_, id) in group {
-                targets.push((id.index() as u32).to_le_bytes());
-            }
+            targets.extend(group.iter().map(|&(_, id)| id.to_le_bytes()));
             starts.try_reserve(1)?;
             starts.push((targets.len() as u32).to_le_bytes());
         }
@@ -54,12 +56,12 @@ impl MisspellingIndexBuilder {
         &self.queries
     }
 
-    pub fn starts(&self) -> &[u8] {
-        self.starts.as_flattened()
+    pub fn starts(&self) -> &[TargetStart] {
+        &self.starts
     }
 
-    pub fn targets(&self) -> &[u8] {
-        self.targets.as_flattened()
+    pub fn targets(&self) -> &[LexicalIdBytes] {
+        &self.targets
     }
 }
 

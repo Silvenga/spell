@@ -1,24 +1,26 @@
-use crate::corrections::EditKey;
-use crate::{BuildError, LexicalId, Lexicon};
+use crate::corrections::{EditKey, EditRecord, EditRecordBytes};
+use crate::inventory::LexicalIdBytes;
+use crate::{BuildError, Lexicon};
 
 pub struct EditIndexBuilder {
-    directory: Vec<u8>,
-    postings: Vec<[u8; 4]>,
+    directory: Vec<EditRecordBytes>,
+    postings: Vec<LexicalIdBytes>,
 }
 
 impl EditIndexBuilder {
+    const MAX_BUCKETS: usize = u32::MAX as usize / size_of::<EditRecordBytes>();
+    const MAX_POSTINGS: usize = u32::MAX as usize / size_of::<LexicalIdBytes>();
+
     pub fn build(lexicon: &Lexicon) -> Result<Self, BuildError> {
         let mut entries = Vec::new();
-        for index in 0..lexicon.len() {
-            let id = LexicalId::from_index(index);
-            let word = lexicon.word(id).expect("ID from this lexicon");
+        for (id, word) in lexicon.entries() {
             let keys = EditKey::inventory(word)?;
-            if keys.len() > u32::MAX as usize / 4 - entries.len() {
+            if keys.len() > Self::MAX_POSTINGS - entries.len() {
                 return Err(BuildError::EditIndexOverflow);
             }
             entries.try_reserve(keys.len())?;
             for (key, depth) in keys {
-                entries.push((key, depth == 3, index as u32));
+                entries.push((key, depth == 3, id));
             }
         }
         entries.sort_unstable();
@@ -27,15 +29,18 @@ impl EditIndexBuilder {
         let mut postings = Vec::new();
         postings.try_reserve_exact(entries.len())?;
         for bucket in entries.chunk_by(|left, right| left.0 == right.0) {
-            if directory.len() > u32::MAX as usize - 16 {
+            if directory.len() == Self::MAX_BUCKETS {
                 return Err(BuildError::EditIndexOverflow);
             }
             let start = postings.len();
             let r2_end = start + bucket.partition_point(|&(_, depth_three, _)| !depth_three);
-            directory.try_reserve(16)?;
-            directory.extend(bucket[0].0.encoded().to_le_bytes());
-            directory.extend((start as u32).to_le_bytes());
-            directory.extend((r2_end as u32).to_le_bytes());
+            let record = EditRecord {
+                key: bucket[0].0.encoded(),
+                start: start as u32,
+                r2_end: r2_end as u32,
+            };
+            directory.try_reserve(1)?;
+            directory.push(record.to_le_bytes());
             postings.extend(bucket.iter().map(|&(_, _, id)| id.to_le_bytes()));
         }
         Ok(Self {
@@ -44,12 +49,12 @@ impl EditIndexBuilder {
         })
     }
 
-    pub fn directory(&self) -> &[u8] {
+    pub fn directory(&self) -> &[EditRecordBytes] {
         &self.directory
     }
 
-    pub fn postings(&self) -> &[u8] {
-        self.postings.as_flattened()
+    pub fn postings(&self) -> &[LexicalIdBytes] {
+        &self.postings
     }
 }
 

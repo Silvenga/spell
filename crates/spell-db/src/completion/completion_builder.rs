@@ -1,18 +1,20 @@
-use crate::completion::{ContextRecord, ContinuationRecord};
-use crate::framing::Writer;
-use crate::string_table_builder::StringTableBuilder;
+use crate::completion::{
+    AnchorId, CompletionSections, ContextRecord, ContextRecordBytes, ContinuationRecord,
+    ContinuationRecordBytes,
+};
+use crate::strings::StringTableBuilder;
 use crate::{BuildError, LexicalId, Lexicon};
 use spell_text::LookupKey;
 use std::collections::BTreeMap;
 
 pub struct CompletionBuilder {
-    contexts: Vec<ContextRecord>,
-    continuations: Vec<ContinuationRecord>,
+    contexts: Vec<ContextRecordBytes>,
+    continuations: Vec<ContinuationRecordBytes>,
 }
 
 impl CompletionBuilder {
-    const MAX_CONTINUATIONS: usize = u32::MAX as usize / size_of::<ContinuationRecord>();
-    const MAX_CONTEXTS: usize = u32::MAX as usize / size_of::<ContextRecord>();
+    const MAX_CONTINUATIONS: usize = u32::MAX as usize / size_of::<ContinuationRecordBytes>();
+    const MAX_CONTEXTS: usize = u32::MAX as usize / size_of::<ContextRecordBytes>();
 
     /// Each input supplies unordered, final counts with the target as the last word.
     pub fn build<'a>(
@@ -55,8 +57,8 @@ impl CompletionBuilder {
         }
 
         let table = StringTableBuilder::build(anchors.keys().copied())?;
-        for (id, slot) in (1_u32..).zip(anchors.values_mut()) {
-            *slot = id;
+        for (position, slot) in anchors.values_mut().enumerate() {
+            *slot = AnchorId::from_index(position).value();
         }
         rows.sort_unstable_by_key(|row| (row.context, row.target));
         let mut builder = Self {
@@ -72,15 +74,13 @@ impl CompletionBuilder {
         drop(rows);
         drop(anchors);
 
-        Ok(Writer::completion(
-            lexicon.frame(),
-            &[
-                table.blob(),
-                table.offsets(),
-                builder.contexts.as_flattened().as_flattened(),
-                builder.continuations.as_flattened().as_flattened(),
-            ],
-        )?)
+        let sections = CompletionSections {
+            anchors: table.blob(),
+            offsets: table.offsets(),
+            contexts: &builder.contexts,
+            continuations: &builder.continuations,
+        };
+        Ok(sections.write(lexicon.frame())?)
     }
 
     fn add_bucket(&mut self, older: u32, latest: u32, rows: &[Row]) -> Result<(), BuildError> {
@@ -89,9 +89,13 @@ impl CompletionBuilder {
         }
         let start =
             u32::try_from(self.continuations.len()).map_err(|_| BuildError::CompletionOverflow)?;
+        let context = ContextRecord {
+            older,
+            latest,
+            start,
+        };
         self.contexts.try_reserve(1)?;
-        self.contexts
-            .push([older, latest, start].map(u32::to_le_bytes));
+        self.contexts.push(context.to_le_bytes());
 
         let mut previous = None;
         for row in rows {
@@ -101,8 +105,11 @@ impl CompletionBuilder {
             if row.count == 0 {
                 return Err(BuildError::ZeroContinuationCount(self.continuations.len()));
             }
-            self.continuations
-                .push([row.target.to_le_bytes(), row.count.to_le_bytes()]);
+            let continuation = ContinuationRecord {
+                target: row.target.to_le_bytes(),
+                count: row.count,
+            };
+            self.continuations.push(continuation.to_le_bytes());
             previous = Some(row.target);
         }
         Ok(())

@@ -1,10 +1,9 @@
 use crate::corrections::{
-    EditIndex, EditIndexError, EditSearch, MisspellingIndex, MisspellingIndexError, PhoneticCodes,
-    PhoneticIndex, PhoneticIndexError,
+    CorrectionError, CorrectionSections, EditIndex, EditSearch, MisspellingIndex, PhoneticCodes,
+    PhoneticIndex,
 };
-use crate::{LexicalId, Lexicon, ReadError, Sha256Digest};
+use crate::{LexicalId, Lexicon, Sha256Digest};
 use spell_text::LookupKey;
-use thiserror::Error;
 
 #[derive(Debug)]
 pub struct CorrectionIndex<'a> {
@@ -19,17 +18,22 @@ impl<'a> CorrectionIndex<'a> {
         bytes: &'a [u8],
         expected: Option<Sha256Digest>,
     ) -> Result<Self, CorrectionError> {
-        let sections = lexicon.frame().open_correction(bytes, expected)?;
-        let section = |id| sections.get(id).expect("validated correction section");
+        let frame = lexicon.frame().open_correction(bytes, expected)?;
+        let sections = CorrectionSections::read(&frame);
         let word_count = lexicon.len();
         Ok(Self {
-            edits: EditIndex::read(section(1), section(2), word_count)?,
-            phonetics: PhoneticIndex::read(section(3), section(4), section(5), word_count)?,
+            edits: EditIndex::read(sections.edit_directory, sections.edit_postings, word_count)?,
+            phonetics: PhoneticIndex::read(
+                sections.phonetic_codes,
+                sections.phonetic_directory,
+                sections.phonetic_postings,
+                word_count,
+            )?,
             misspellings: MisspellingIndex::read(
-                section(6),
-                section(7),
-                section(8),
-                section(9),
+                sections.misspelling_queries,
+                sections.misspelling_offsets,
+                sections.target_starts,
+                sections.target_ids,
                 word_count,
             )?,
         })
@@ -62,21 +66,10 @@ impl<'a> CorrectionIndex<'a> {
     }
 }
 
-#[derive(Debug, Error, PartialEq, Eq)]
-pub enum CorrectionError {
-    #[error(transparent)]
-    Framing(#[from] ReadError),
-    #[error(transparent)]
-    Edits(#[from] EditIndexError),
-    #[error(transparent)]
-    Phonetics(#[from] PhoneticIndexError),
-    #[error(transparent)]
-    Misspellings(#[from] MisspellingIndexError),
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ReadError;
     use crate::framing::Fixtures;
 
     #[test]

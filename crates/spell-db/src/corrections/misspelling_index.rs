@@ -1,74 +1,74 @@
 use crate::LexicalId;
-use crate::string_table::{StringTable, StringTableError};
+use crate::inventory::LexicalIdBytes;
+use crate::strings::{StringOffset, StringTable, StringTableError};
 use spell_text::LookupKey;
+use std::ops::Range;
 use thiserror::Error;
+
+pub type TargetStart = [u8; 4];
 
 #[derive(Debug)]
 pub struct MisspellingIndex<'a> {
     queries: StringTable<'a>,
-    starts: &'a [[u8; 4]],
-    targets: &'a [[u8; 4]],
+    starts: &'a [TargetStart],
+    targets: &'a [LexicalIdBytes],
 }
 
 impl<'a> MisspellingIndex<'a> {
     pub fn read(
         blob: &'a [u8],
-        offsets: &'a [u8],
-        starts: &'a [u8],
-        targets: &'a [u8],
+        offsets: &'a [StringOffset],
+        starts: &'a [TargetStart],
+        targets: &'a [LexicalIdBytes],
         word_count: usize,
     ) -> Result<Self, MisspellingIndexError> {
         let queries = StringTable::read(blob, offsets)?;
-        let (starts, extra_starts) = starts.as_chunks::<4>();
-        let (targets, extra_targets) = targets.as_chunks::<4>();
-        if !extra_starts.is_empty() || !extra_targets.is_empty() {
-            return Err(MisspellingIndexError::PartialRecord);
-        }
-        if starts.len() != queries.len() + 1 || starts[0] != [0; 4] {
+        let index = Self {
+            queries,
+            starts,
+            targets,
+        };
+        if starts.len() != index.queries.len() + 1 || index.start(0) != 0 {
             return Err(MisspellingIndexError::InvalidStarts);
         }
 
-        let mut start = 0;
-        for (index, &bytes) in starts[1..].iter().enumerate() {
-            let end = u32::from_le_bytes(bytes) as usize;
-            if end <= start || end > targets.len() {
-                return Err(MisspellingIndexError::InvalidRange(index));
+        for position in 0..index.queries.len() {
+            let range = index.range(position);
+            if range.is_empty() || range.end > targets.len() {
+                return Err(MisspellingIndexError::InvalidRange(position));
             }
             let mut previous = None;
-            for &target in &targets[start..end] {
+            for &target in &targets[range] {
                 let id = u32::from_le_bytes(target);
                 if id as usize >= word_count {
                     return Err(MisspellingIndexError::InvalidId(id));
                 }
                 if previous.is_some_and(|previous| id <= previous) {
-                    return Err(MisspellingIndexError::TargetOrder(index));
+                    return Err(MisspellingIndexError::TargetOrder(position));
                 }
                 previous = Some(id);
             }
-            start = end;
         }
-        if start != targets.len() {
+        if index.start(index.queries.len()) != targets.len() {
             return Err(MisspellingIndexError::InvalidStarts);
         }
-        Ok(Self {
-            queries,
-            starts,
-            targets,
-        })
+        Ok(index)
     }
 
     pub fn targets(&self, query: &LookupKey) -> impl ExactSizeIterator<Item = LexicalId> {
         let matches = match self.queries.find(query) {
-            Some(index) => {
-                let start = u32::from_le_bytes(self.starts[index]) as usize;
-                let end = u32::from_le_bytes(self.starts[index + 1]) as usize;
-                &self.targets[start..end]
-            }
+            Some(position) => &self.targets[self.range(position)],
             None => &[],
         };
-        matches
-            .iter()
-            .map(|&bytes| LexicalId::from_index(u32::from_le_bytes(bytes) as usize))
+        matches.iter().map(|&bytes| LexicalId::from_le_bytes(bytes))
+    }
+
+    fn start(&self, position: usize) -> usize {
+        u32::from_le_bytes(self.starts[position]) as usize
+    }
+
+    fn range(&self, position: usize) -> Range<usize> {
+        self.start(position)..self.start(position + 1)
     }
 }
 
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn when_there_are_no_mappings_then_lookup_should_return_no_targets() {
-        let index = MisspellingIndex::read(&[], &[0; 4], &[0; 4], &[], 0).unwrap();
+        let index = MisspellingIndex::read(&[], &[[0; 4]], &[[0; 4]], &[], 0).unwrap();
 
         assert_eq!(index.targets(&LookupKey::new("fiel")).len(), 0);
     }
@@ -112,13 +112,7 @@ mod tests {
         ] {
             let starts: Vec<_> = values.iter().copied().map(u32::to_le_bytes).collect();
 
-            let result = MisspellingIndex::read(
-                b"ab",
-                offsets.as_flattened(),
-                starts.as_flattened(),
-                targets.as_flattened(),
-                3,
-            );
+            let result = MisspellingIndex::read(b"ab", &offsets, &starts, &targets, 3);
 
             assert!(result.is_err());
         }
@@ -135,13 +129,7 @@ mod tests {
         ] {
             let targets = ids.map(u32::to_le_bytes);
 
-            let result = MisspellingIndex::read(
-                b"fiel",
-                offsets.as_flattened(),
-                starts.as_flattened(),
-                targets.as_flattened(),
-                2,
-            );
+            let result = MisspellingIndex::read(b"fiel", &offsets, &starts, &targets, 2);
 
             assert_eq!(result.unwrap_err(), expected);
         }

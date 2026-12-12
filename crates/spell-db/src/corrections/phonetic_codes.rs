@@ -1,6 +1,8 @@
 use rphonetic::DoubleMetaphone;
 use spell_text::LookupKey;
 
+pub type PhoneticCodesBytes = [u8; 8];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PhoneticCodes([[u8; 4]; 2]);
 
@@ -11,10 +13,10 @@ impl PhoneticCodes {
     }
 
     pub fn shares_sound(self, other: Self) -> bool {
-        self.distinct().any(|code| other.0.contains(&code))
+        self.distinct().any(|code| other.contains(&code))
     }
 
-    pub(crate) fn encode(word: &str) -> Option<Self> {
+    pub(super) fn encode(word: &str) -> Option<Self> {
         // rphonetic 4.0.3 slices at byte offsets that can split a multibyte character.
         if !word.is_ascii() {
             return None;
@@ -28,18 +30,26 @@ impl PhoneticCodes {
         Some(Self(pair))
     }
 
-    pub(crate) fn from_record(record: &[u8; 8]) -> Self {
+    pub(super) fn read(record: &PhoneticCodesBytes) -> Self {
         Self([
             record[..4].try_into().unwrap(),
             record[4..].try_into().unwrap(),
         ])
     }
 
-    pub(crate) fn pair(self) -> [[u8; 4]; 2] {
-        self.0
+    #[cfg(feature = "writer")]
+    pub(super) fn to_bytes(self) -> PhoneticCodesBytes {
+        let mut bytes = [0; 8];
+        bytes[..4].copy_from_slice(&self.0[0]);
+        bytes[4..].copy_from_slice(&self.0[1]);
+        bytes
     }
 
-    pub(crate) fn distinct(self) -> impl Iterator<Item = [u8; 4]> {
+    pub(super) fn contains(self, code: &[u8; 4]) -> bool {
+        self.0.contains(code)
+    }
+
+    pub(super) fn distinct(self) -> impl Iterator<Item = [u8; 4]> {
         let count = if self.0[0] == self.0[1] { 1 } else { 2 };
         self.0
             .into_iter()
@@ -62,7 +72,7 @@ mod tests {
         ] {
             let codes = PhoneticCodes::for_query(&LookupKey::new(word));
 
-            assert_eq!(codes.pair(), [primary, alternate]);
+            assert_eq!(codes, PhoneticCodes([primary, alternate]));
         }
     }
 

@@ -77,11 +77,13 @@ mod tests {
         let bytes = &storage[1..];
 
         let frame = LexiconFrame::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
+        let counts = frame.sections().records::<4>(3).unwrap();
 
         assert_eq!(frame.digest, Fixtures::LEXICON_DIGEST);
         assert_eq!(frame.sections().get(1), Some(b"acat".as_slice()));
         assert!(ptr::eq(frame.sections().get(2).unwrap(), &bytes[112..124]));
-        assert!(ptr::eq(frame.sections().get(3).unwrap(), &bytes[128..136]));
+        assert!(ptr::eq(counts.as_flattened(), &bytes[128..136]));
+        assert_eq!(frame.sections().records::<8>(3), None);
         assert_eq!(frame.sections().get(0), None);
         assert_eq!(frame.sections().get(4), None);
     }
@@ -96,7 +98,8 @@ mod tests {
             .open_correction(&bytes, Some(Fixtures::CORRECTION_DIGEST))
             .unwrap();
 
-        assert_eq!(sections.get(1), Some([].as_slice()));
+        assert_eq!(sections.records::<16>(1), Some([].as_slice()));
+        assert_eq!(sections.records::<4>(1), None);
         assert!(ptr::eq(sections.get(3).unwrap(), &bytes[200..216]));
         assert_eq!(sections.get(9), Some([].as_slice()));
     }

@@ -1,27 +1,29 @@
-use crate::corrections::PhoneticCodes;
-use crate::{BuildError, LexicalId, Lexicon};
+use crate::corrections::{PhoneticCodes, PhoneticCodesBytes, PhoneticRecord, PhoneticRecordBytes};
+use crate::inventory::LexicalIdBytes;
+use crate::{BuildError, Lexicon};
 
 pub struct PhoneticIndexBuilder {
-    forward: Vec<[u8; 4]>,
-    directory: Vec<u8>,
-    postings: Vec<[u8; 4]>,
+    forward: Vec<PhoneticCodesBytes>,
+    directory: Vec<PhoneticRecordBytes>,
+    postings: Vec<LexicalIdBytes>,
 }
 
 impl PhoneticIndexBuilder {
+    const MAX_WORDS: usize = u32::MAX as usize / size_of::<PhoneticCodesBytes>();
+    const MAX_BUCKETS: usize = u32::MAX as usize / size_of::<PhoneticRecordBytes>();
+
     pub fn build(lexicon: &Lexicon) -> Result<Self, BuildError> {
-        if lexicon.len() > u32::MAX as usize / 8 {
+        if lexicon.len() > Self::MAX_WORDS {
             return Err(BuildError::PhoneticIndexOverflow);
         }
         let mut forward = Vec::new();
-        forward.try_reserve_exact(lexicon.len() * 2)?;
+        forward.try_reserve_exact(lexicon.len())?;
         let mut entries = Vec::new();
-        for index in 0..lexicon.len() {
-            let id = LexicalId::from_index(index);
-            let word = lexicon.word(id).expect("ID from this lexicon");
-            let codes = PhoneticCodes::encode(word).ok_or(BuildError::NonAsciiWord(index))?;
-            forward.extend(codes.pair());
+        for (id, word) in lexicon.entries() {
+            let codes = PhoneticCodes::encode(word).ok_or(BuildError::NonAsciiWord(id.index()))?;
+            forward.push(codes.to_bytes());
             entries.try_reserve(2)?;
-            entries.extend(codes.distinct().map(|code| (code, index as u32)));
+            entries.extend(codes.distinct().map(|code| (code, id)));
         }
         entries.sort_unstable();
 
@@ -29,12 +31,15 @@ impl PhoneticIndexBuilder {
         let mut postings = Vec::new();
         postings.try_reserve_exact(entries.len())?;
         for bucket in entries.chunk_by(|left, right| left.0 == right.0) {
-            if directory.len() > u32::MAX as usize - 8 {
+            if directory.len() == Self::MAX_BUCKETS {
                 return Err(BuildError::PhoneticIndexOverflow);
             }
-            directory.try_reserve(8)?;
-            directory.extend(bucket[0].0);
-            directory.extend((postings.len() as u32).to_le_bytes());
+            let record = PhoneticRecord {
+                code: bucket[0].0,
+                start: postings.len() as u32,
+            };
+            directory.try_reserve(1)?;
+            directory.push(record.to_le_bytes());
             postings.extend(bucket.iter().map(|&(_, id)| id.to_le_bytes()));
         }
         Ok(Self {
@@ -44,16 +49,16 @@ impl PhoneticIndexBuilder {
         })
     }
 
-    pub fn forward(&self) -> &[u8] {
-        self.forward.as_flattened()
+    pub fn forward(&self) -> &[PhoneticCodesBytes] {
+        &self.forward
     }
 
-    pub fn directory(&self) -> &[u8] {
+    pub fn directory(&self) -> &[PhoneticRecordBytes] {
         &self.directory
     }
 
-    pub fn postings(&self) -> &[u8] {
-        self.postings.as_flattened()
+    pub fn postings(&self) -> &[LexicalIdBytes] {
+        &self.postings
     }
 }
 
@@ -80,7 +85,7 @@ mod tests {
         .unwrap();
 
         let expected = [1_u32, 1, 2, 3, 2].map(u32::to_le_bytes);
-        assert_eq!(built.postings(), expected.as_flattened());
+        assert_eq!(built.postings(), expected);
         for word in &words {
             let id = lexicon.id(word).unwrap();
             assert_eq!(index.codes(id), Some(PhoneticCodes::for_query(word)));

@@ -1,6 +1,6 @@
 use crate::BuildError;
-use crate::framing::Writer;
-use crate::string_table_builder::StringTableBuilder;
+use crate::inventory::LexiconSections;
+use crate::strings::StringTableBuilder;
 use spell_text::LookupKey;
 
 pub struct LexiconBuilder;
@@ -28,11 +28,12 @@ impl LexiconBuilder {
         for (_, count) in sorted {
             counts.push(count.to_le_bytes());
         }
-        Ok(Writer::lexicon(&[
-            words.blob(),
-            words.offsets(),
-            counts.as_flattened(),
-        ])?)
+        let sections = LexiconSections {
+            words: words.blob(),
+            offsets: words.offsets(),
+            counts: &counts,
+        };
+        Ok(sections.write()?)
     }
 }
 

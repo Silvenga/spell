@@ -1,0 +1,11 @@
+[package]
+name = "spell-db"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+writer = []
+
+[lints]
+workspace = true

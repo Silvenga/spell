@@ -1,6 +1,5 @@
+use crate::Sha256Digest;
 use crate::framing::{ArtifactKind, ByteReader, LayoutError, ReadError};
-
-pub type Sha256Digest = [u8; 32];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Header {

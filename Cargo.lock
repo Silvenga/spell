@@ -222,6 +222,7 @@ name = "spell-db"
 version = "0.1.0"
 dependencies = [
  "sha2",
+ "spell-text",
  "thiserror",
 ]
 

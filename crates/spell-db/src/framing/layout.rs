@@ -1,6 +1,5 @@
-use crate::framing::{
-    ArtifactKind, ByteReader, DirectoryEntry, Header, LayoutError, ReadError, Sha256Digest,
-};
+use crate::Sha256Digest;
+use crate::framing::{ArtifactKind, ByteReader, DirectoryEntry, Header, LayoutError, ReadError};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -9,6 +8,7 @@ pub struct Layout {
 }
 
 impl Layout {
+    #[cfg(any(test, feature = "writer"))]
     pub fn new(
         kind: ArtifactKind,
         lexicon_digest: Sha256Digest,
@@ -56,6 +56,7 @@ impl Layout {
         Ok(Self { header, directory })
     }
 
+    #[cfg(any(test, feature = "writer"))]
     pub fn header(&self) -> &Header {
         &self.header
     }

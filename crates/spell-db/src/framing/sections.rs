@@ -1,4 +1,5 @@
-use crate::framing::{ArtifactKind, Layout, ReadError, SectionId, Sha256Digest};
+use crate::Sha256Digest;
+use crate::framing::{ArtifactKind, Layout, ReadError, SectionId};
 
 #[derive(Debug)]
 pub struct Sections<'a> {

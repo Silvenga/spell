@@ -5,7 +5,7 @@
 //! Header fields: [version, kind, file bytes, section count].
 //! Directory rows: [section ID, file offset, element count, bytes per element].
 
-use crate::framing::Sha256Digest;
+use crate::Sha256Digest;
 
 pub struct Fixtures;
 
@@ -39,6 +39,16 @@ impl Fixtures {
         bytes.extend([0, 1, 4].into_iter().flat_map(u32::to_le_bytes));
         bytes.extend([0; 4]); // Padding
         bytes.extend([3, 7].into_iter().flat_map(u32::to_le_bytes));
+        bytes
+    }
+
+    pub fn empty_lexicon() -> Vec<u8> {
+        let mut bytes = Self::header(
+            [1, 1, 112, 3],
+            [0; 32],
+            &[[1, 104, 0, 1], [2, 104, 1, 4], [3, 112, 0, 4]],
+        );
+        bytes.extend([0; 8]); // String offset and padding
         bytes
     }
 

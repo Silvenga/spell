@@ -12,4 +12,5 @@ workspace = true
 
 [dependencies]
 sha2.workspace = true
+spell-text.workspace = true
 thiserror.workspace = true

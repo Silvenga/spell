@@ -1,8 +1,21 @@
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Internal framing is consumed by the artifact readers starting in spell-b6z.8"
-    )
-)]
+#[cfg(feature = "writer")]
+mod build_error;
 mod framing;
+mod lexicon;
+#[cfg(feature = "writer")]
+mod lexicon_builder;
+mod string_table;
+#[cfg(feature = "writer")]
+mod string_table_builder;
+
+#[cfg(feature = "writer")]
+pub use build_error::BuildError;
+#[cfg(feature = "writer")]
+pub use framing::WriteError;
+pub use framing::{LayoutError, ReadError};
+pub use lexicon::{LexicalId, LexicalRange, Lexicon, LexiconError};
+#[cfg(feature = "writer")]
+pub use lexicon_builder::LexiconBuilder;
+pub use string_table::StringTableError;
+
+pub type Sha256Digest = [u8; 32];

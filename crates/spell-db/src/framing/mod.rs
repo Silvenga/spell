@@ -17,12 +17,15 @@ mod writer;
 pub use artifact_kind::ArtifactKind;
 use byte_reader::ByteReader;
 pub use directory_entry::{DirectoryEntry, SectionId};
-pub use header::{Header, Sha256Digest};
+#[cfg(test)]
+pub use fixtures::Fixtures;
+pub use header::Header;
 use layout::Layout;
 pub use layout_error::LayoutError;
-#[cfg(feature = "writer")]
-use lexicon_frame::LexiconFrame;
+pub use lexicon_frame::LexiconFrame;
 pub use read_error::ReadError;
 use sections::Sections;
 #[cfg(feature = "writer")]
-use write_error::WriteError;
+pub use write_error::WriteError;
+#[cfg(feature = "writer")]
+pub use writer::Writer;

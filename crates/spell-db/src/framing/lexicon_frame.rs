@@ -1,4 +1,5 @@
-use crate::framing::{ArtifactKind, Header, ReadError, Sections, Sha256Digest};
+use crate::Sha256Digest;
+use crate::framing::{ArtifactKind, Header, ReadError, Sections};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
@@ -18,11 +19,11 @@ impl<'a> LexiconFrame<'a> {
         &self.sections
     }
 
-    #[cfg(feature = "writer")]
     pub fn digest(&self) -> Sha256Digest {
         self.digest
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.9"))]
     pub fn open_correction<'index>(
         &self,
         bytes: &'index [u8],
@@ -31,6 +32,7 @@ impl<'a> LexiconFrame<'a> {
         self.open_index(bytes, ArtifactKind::Correction, expected)
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.10"))]
     pub fn open_completion<'index>(
         &self,
         bytes: &'index [u8],
@@ -39,6 +41,7 @@ impl<'a> LexiconFrame<'a> {
         self.open_index(bytes, ArtifactKind::Completion, expected)
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "Used by spell-b6z.9"))]
     fn open_index<'index>(
         &self,
         bytes: &'index [u8],

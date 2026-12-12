@@ -3,4 +3,6 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+.bv/
+
 /target/

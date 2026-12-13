@@ -6,7 +6,7 @@ use std::ops::Range;
 pub struct Query<'a> {
     active: LookupKey,
     anchor: Anchor,
-    original: &'a str,
+    input: &'a str,
     replacement: Range<usize>,
 }
 
@@ -35,7 +35,7 @@ impl<'a> Query<'a> {
             return Some(Self {
                 active: LookupKey::new(""),
                 anchor,
-                original: "",
+                input,
                 replacement: input.len()..input.len(),
             });
         }
@@ -52,7 +52,7 @@ impl<'a> Query<'a> {
         Some(Self {
             active,
             anchor,
-            original,
+            input,
             replacement: range.start..input.len(),
         })
     }
@@ -66,7 +66,11 @@ impl<'a> Query<'a> {
     }
 
     pub fn original(&self) -> &'a str {
-        self.original
+        &self.input[self.replacement()]
+    }
+
+    pub fn preceding_text(&self) -> &'a str {
+        &self.input[..self.replacement.start]
     }
 
     /// Zero-based, half-open UTF-8 byte range in the original input. An empty
@@ -111,7 +115,7 @@ mod tests {
             Query {
                 active: LookupKey::new("f"),
                 anchor: Anchor::Two(LookupKey::new("time"), LookupKey::new("of")),
-                original: "f",
+                input: &input,
                 replacement: 8..9,
             }
         );
@@ -157,7 +161,7 @@ mod tests {
                 Query {
                     active: LookupKey::new(""),
                     anchor: Anchor::None,
-                    original: "",
+                    input,
                     replacement: input.len()..input.len(),
                 }
             );
@@ -175,7 +179,7 @@ mod tests {
             Query {
                 active: LookupKey::new(""),
                 anchor: Anchor::Two(LookupKey::new("time"), LookupKey::new("of")),
-                original: "",
+                input: &input,
                 replacement: input.len()..input.len(),
             }
         );

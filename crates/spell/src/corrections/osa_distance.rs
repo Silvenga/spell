@@ -1,6 +1,12 @@
 use spell_text::LookupKey;
 use std::array;
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Distances {
+    pub full: usize,
+    pub prefix: usize,
+}
+
 pub struct OsaDistance {
     query: Vec<char>,
     rows: [Vec<usize>; 3],
@@ -13,18 +19,19 @@ impl OsaDistance {
         Self { query, rows }
     }
 
-    pub fn within(&mut self, word: &str, radius: usize) -> Option<usize> {
+    pub fn within(&mut self, word: &str, radius: usize) -> Option<Distances> {
         if self.query.len().abs_diff(word.chars().count()) > radius {
             return None;
         }
-        let distance = self.distance(word);
-        (distance <= radius).then_some(distance)
+        let distances = self.measure(word);
+        (distances.full <= radius).then_some(distances)
     }
 
-    pub fn distance(&mut self, word: &str) -> usize {
+    pub fn measure(&mut self, word: &str) -> Distances {
         for (column, cell) in self.rows[1].iter_mut().enumerate() {
             *cell = column;
         }
+        let mut prefix = self.query.len();
         let mut previous_char = None;
         for (row, character) in word.chars().enumerate() {
             let [two_back, previous, current] = &mut self.rows;
@@ -41,10 +48,15 @@ impl OsaDistance {
                 }
                 current[column + 1] = cost;
             }
+            // The last column compares the whole query with the prefix ending at this row.
+            prefix = prefix.min(current[self.query.len()]);
             self.rows.rotate_left(1);
             previous_char = Some(character);
         }
-        self.rows[1][self.query.len()]
+        Distances {
+            full: self.rows[1][self.query.len()],
+            prefix,
+        }
     }
 }
 
@@ -66,7 +78,7 @@ mod tests {
         ] {
             let mut osa = OsaDistance::new(&LookupKey::new(query));
 
-            let distance = osa.distance(word);
+            let distance = osa.measure(word).full;
 
             assert_eq!(distance, expected, "{query} -> {word}");
         }
@@ -76,7 +88,7 @@ mod tests {
     fn when_reusing_rows_then_each_comparison_should_start_with_an_empty_word() {
         let mut osa = OsaDistance::new(&LookupKey::new("c\u{f8}t"));
 
-        let distances = ["cot", "", "ct\u{f8}", "c\u{f8}t"].map(|word| osa.distance(word));
+        let distances = ["cot", "", "ct\u{f8}", "c\u{f8}t"].map(|word| osa.measure(word).full);
 
         assert_eq!(distances, [1, 3, 1, 0]);
     }

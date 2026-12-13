@@ -1,0 +1,187 @@
+use crate::completion::{Completer, Tier};
+use crate::corrections::{Candidate, CorrectionSearch};
+use spell_db::LexicalId;
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+use std::mem;
+
+pub struct SuggestionRanking {
+    conventional: Vec<LexicalId>,
+    capped: Vec<LexicalId>,
+}
+
+impl SuggestionRanking {
+    pub fn new(search: &mut CorrectionSearch, completer: &Completer) -> Self {
+        let mut candidates = search.rank();
+        let conventional = candidates.iter().map(|candidate| candidate.id).collect();
+        search.merge_prefixes(&mut candidates);
+
+        let mut scores: Vec<_> = candidates
+            .into_iter()
+            .filter(|candidate| candidate.distances.prefix != 0)
+            .map(|candidate| Score::new(&candidate, completer.tier(candidate.id)))
+            .collect();
+        scores.sort_unstable();
+        let capped = scores.into_iter().map(|score| score.id).collect();
+        Self {
+            conventional,
+            capped,
+        }
+    }
+
+    pub fn refill(self, selected: &mut Vec<LexicalId>, limit: usize) {
+        let mut seen: BTreeSet<_> = selected.iter().copied().collect();
+        let mut next = self.capped.into_iter();
+        let mut other = self.conventional.into_iter();
+        while selected.len() < limit {
+            let Some(id) = next
+                .by_ref()
+                .chain(other.by_ref())
+                .find(|id| seen.insert(*id))
+            else {
+                break;
+            };
+            selected.push(id);
+            mem::swap(&mut next, &mut other);
+        }
+    }
+}
+
+// Derived ordering applies the tie-breakers in field order, lowest score first.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Score {
+    unmapped: bool,
+    half_edits: i64,
+    context: Reverse<Tier>,
+    different_sound: bool,
+    frequency: Reverse<u32>,
+    id: LexicalId,
+}
+
+impl Score {
+    fn new(candidate: &Candidate, tier: Tier) -> Self {
+        let full = candidate.distances.full as i64 * 2;
+        let prefix = candidate.distances.prefix as i64 * 2 + 1;
+        let bonus = match tier {
+            Tier::TwoWords(_) => 3,
+            Tier::OneWord(_) => 2,
+            Tier::Global => 0,
+        };
+        Self {
+            unmapped: !candidate.mapped,
+            half_edits: full.min(prefix) - bonus,
+            context: Reverse(tier),
+            different_sound: !candidate.shared_sound,
+            frequency: Reverse(candidate.frequency),
+            id: candidate.id,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corrections::Fixture;
+    use crate::query::Query;
+    use spell_db::{CompletionBuilder, CompletionIndex};
+    use spell_text::LookupKey;
+
+    #[test]
+    fn when_sources_overlap_then_capped_ranking_should_keep_mappings_and_unique_rivals() {
+        let (lexicon, index) = Fixture::new(
+            [("flix", 1), ("fix", 2), ("flight", 3), ("flights", 4)],
+            [("flix", "flight")],
+        )
+        .open();
+        let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
+        let completion = CompletionIndex::open(&lexicon, bytes, None).unwrap();
+        let query = Query::parse("flix").unwrap();
+        let mut search = CorrectionSearch::new(&lexicon, &index, &query);
+        let completer = Completer::new(&lexicon, &completion, &query);
+        let [flix, fix, flight, flights] = ["flix", "fix", "flight", "flights"]
+            .map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
+
+        let ranking = SuggestionRanking::new(&mut search, &completer);
+
+        assert_eq!(ranking.conventional, [flight, flix, fix]);
+        assert_eq!(ranking.capped, [flight, fix, flights]);
+    }
+
+    #[test]
+    fn when_context_varies_by_target_then_each_word_should_use_its_longest_match() {
+        let (lexicon, index) = Fixture::new([("history", 100), ("mystery", 1)], []).open();
+        let pair = ["cold", "murder", "history"].map(LookupKey::new);
+        let latest = ["murder", "mystery"].map(LookupKey::new);
+        let bytes = CompletionBuilder::build(&lexicon, [(&latest, 5)], [(&pair, 1)]).unwrap();
+        let completion = CompletionIndex::open(&lexicon, bytes, None).unwrap();
+        let [history, mystery] =
+            ["history", "mystery"].map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
+
+        for (input, expected) in [
+            ("murder mistory", [mystery, history]),
+            ("cold murder mistory", [history, mystery]),
+        ] {
+            let query = Query::parse(input).unwrap();
+            let mut search = CorrectionSearch::new(&lexicon, &index, &query);
+            let completer = Completer::new(&lexicon, &completion, &query);
+
+            let ranking = SuggestionRanking::new(&mut search, &completer);
+
+            assert_eq!(completer.tier(mystery), Tier::OneWord(5));
+            assert_eq!(ranking.conventional, [history, mystery]);
+            assert_eq!(ranking.capped, expected);
+        }
+    }
+
+    #[test]
+    fn when_a_suffix_is_untyped_then_scoring_should_charge_half_an_edit_before_context() {
+        let (lexicon, index) = Fixture::new([("flight", 1), ("flights", 2)], []).open();
+        let query = Query::parse("fligt").unwrap();
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
+
+        let scores = candidates.iter().map(|candidate| {
+            [Tier::Global, Tier::OneWord(30), Tier::TwoWords(1)]
+                .map(|tier| Score::new(candidate, tier).half_edits)
+        });
+
+        assert!(scores.eq([[2, 0, -1], [3, 1, 0]]));
+    }
+
+    #[test]
+    fn when_scores_tie_then_count_sound_frequency_and_id_should_break_ties_in_order() {
+        let (lexicon, index) = Fixture::new(
+            [("bat", 0), ("cat", 0), ("fat", 1), ("mat", 1), ("rat", 2)],
+            [],
+        )
+        .open();
+        let rows = ["bat", "cat", "fat", "mat", "rat"].map(|word| ["a", word].map(LookupKey::new));
+        let bytes =
+            CompletionBuilder::build(&lexicon, rows.iter().zip([2, 1, 1, 1, 1]), []).unwrap();
+        let completion = CompletionIndex::open(&lexicon, bytes, None).unwrap();
+        let query = Query::parse("a kat").unwrap();
+        let mut search = CorrectionSearch::new(&lexicon, &index, &query);
+        let completer = Completer::new(&lexicon, &completion, &query);
+
+        let ranking = SuggestionRanking::new(&mut search, &completer);
+
+        let words = ranking.capped.iter().map(|&id| lexicon.word(id).unwrap());
+        assert!(words.eq(["bat", "cat", "rat", "fat", "mat"]));
+    }
+
+    #[test]
+    fn when_rankings_overlap_then_duplicates_should_not_consume_a_turn() {
+        let (lexicon, _) =
+            Fixture::new([("a", 1), ("b", 1), ("c", 1), ("d", 1), ("e", 1)], []).open();
+        let [a, b, c, d, e] =
+            ["a", "b", "c", "d", "e"].map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
+        let mut selected = vec![a];
+        let ranking = SuggestionRanking {
+            capped: vec![b, d],
+            conventional: vec![a, b, c, d, e],
+        };
+
+        ranking.refill(&mut selected, 10);
+
+        assert_eq!(selected, [a, b, c, d, e]);
+    }
+}

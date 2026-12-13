@@ -1,4 +1,4 @@
-use super::{Candidate, OsaDistance};
+use super::{Candidate, Distances, OsaDistance};
 use crate::query::Query;
 use spell_db::{CorrectionIndex, EditSearch, LexicalId, Lexicon, PhoneticCodes};
 use spell_text::LookupKey;
@@ -13,25 +13,65 @@ pub struct CorrectionSearch<'a> {
 }
 
 impl<'a> CorrectionSearch<'a> {
-    pub fn rank(
-        lexicon: &'a Lexicon,
-        index: &'a CorrectionIndex,
-        query: &'a Query<'_>,
-    ) -> Vec<Candidate> {
+    pub fn new(lexicon: &'a Lexicon, index: &'a CorrectionIndex, query: &'a Query<'_>) -> Self {
         let query = query.active();
-        if query.as_str().is_empty() {
-            return Vec::new();
-        }
-        let mut search = Self {
+        Self {
             lexicon,
             index,
             query,
             osa: OsaDistance::new(query),
             codes: PhoneticCodes::for_query(query),
-        };
-        let mut ranked: Vec<_> = search.candidates().into_values().collect();
+        }
+    }
+
+    pub fn rank(&mut self) -> Vec<Candidate> {
+        if self.query.as_str().is_empty() {
+            return Vec::new();
+        }
+        let mut ranked: Vec<_> = self.candidates().into_values().collect();
         ranked.sort_unstable_by_key(Candidate::rank_key);
         ranked
+    }
+
+    pub fn merge_prefixes(&mut self, candidates: &mut Vec<Candidate>) {
+        let mut prefixes = self.fuzzy_prefixes();
+        // Conventional candidates already carry both distances and all their source evidence.
+        for candidate in candidates.iter() {
+            prefixes.remove(&candidate.id);
+        }
+        candidates.extend(
+            prefixes
+                .into_iter()
+                .map(|(id, distances)| self.candidate(id, Some(distances))),
+        );
+    }
+
+    fn fuzzy_prefixes(&mut self) -> BTreeMap<LexicalId, Distances> {
+        let mut distances = BTreeMap::new();
+        self.measure_prefixes(EditSearch::FuzzyPrefix, &mut distances);
+        let radius = if self.query.as_str().chars().count() >= 7
+            && !distances.values().any(|distance| distance.prefix <= 1)
+        {
+            self.measure_prefixes(EditSearch::WidenedFuzzyPrefix, &mut distances);
+            3
+        } else {
+            1
+        };
+        distances.retain(|_, distance| distance.prefix <= radius);
+        distances
+    }
+
+    fn measure_prefixes(
+        &mut self,
+        search: EditSearch,
+        distances: &mut BTreeMap<LexicalId, Distances>,
+    ) {
+        for id in self.index.edit_postings(self.query, search) {
+            distances.entry(id).or_insert_with(|| {
+                let word = self.lexicon.word(id).expect("validated edit posting");
+                self.osa.measure(word)
+            });
+        }
     }
 
     fn candidates(&mut self) -> BTreeMap<LexicalId, Candidate> {
@@ -59,8 +99,10 @@ impl<'a> CorrectionSearch<'a> {
             let ids: BTreeSet<_> = self.index.edit_postings(self.query, search).collect();
             for id in ids {
                 let word = self.lexicon.word(id).expect("validated edit posting");
-                if let Some(distance) = self.osa.within(word, radius) {
-                    edits.insert(id, self.candidate(id, Some(distance)));
+                if let Some(distances) = self.osa.within(word, radius) {
+                    let mut candidate = self.candidate(id, Some(distances));
+                    candidate.verified_edit = true;
+                    edits.insert(id, candidate);
                 }
             }
             if !edits.is_empty() {
@@ -70,10 +112,10 @@ impl<'a> CorrectionSearch<'a> {
         edits
     }
 
-    fn candidate(&mut self, id: LexicalId, verified_distance: Option<usize>) -> Candidate {
-        let distance = verified_distance.unwrap_or_else(|| {
+    fn candidate(&mut self, id: LexicalId, measured: Option<Distances>) -> Candidate {
+        let distances = measured.unwrap_or_else(|| {
             let word = self.lexicon.word(id).expect("validated correction posting");
-            self.osa.distance(word)
+            self.osa.measure(word)
         });
         let codes = self
             .index
@@ -81,9 +123,9 @@ impl<'a> CorrectionSearch<'a> {
             .expect("validated phonetic ID");
         Candidate {
             id,
-            distance,
+            distances,
             frequency: self.lexicon.frequency(id).expect("validated lexical ID"),
-            verified_edit: verified_distance.is_some(),
+            verified_edit: false,
             shared_sound: self.codes.shares_sound(codes),
             mapped: false,
         }
@@ -92,9 +134,67 @@ impl<'a> CorrectionSearch<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::corrections::{Candidate, CorrectionSearch, Fixture};
+    use crate::corrections::{Candidate, CorrectionSearch, Distances, Fixture};
     use crate::query::Query;
+    use spell_db::EditSearch;
     use spell_text::LookupKey;
+
+    #[test]
+    fn when_a_suffix_is_untyped_then_prefix_search_should_keep_each_match_once() {
+        let (lexicon, index) =
+            Fixture::new([("flights", 1), ("flight", 2), ("hierarchy", 3)], []).open();
+        for (input, expected) in [
+            ("fli", &[][..]),
+            ("flix", &[("flight", 3, 1), ("flights", 4, 1)]),
+            ("time of fligt", &[("flight", 1, 1), ("flights", 2, 1)]),
+            ("hier", &[("hierarchy", 5, 0)]),
+            ("flghtø", &[]),
+            ("heigha", &[]),
+            ("heighar", &[("hierarchy", 6, 3)]),
+        ] {
+            let query = Query::parse(input).unwrap();
+
+            let matches = CorrectionSearch::new(&lexicon, &index, &query).fuzzy_prefixes();
+
+            let words: Vec<_> = matches
+                .into_iter()
+                .map(|(id, distances)| {
+                    (lexicon.word(id).unwrap(), distances.full, distances.prefix)
+                })
+                .collect();
+            assert_eq!(words, expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn when_only_a_whole_word_hit_verifies_then_prefix_search_should_still_widen() {
+        let (lexicon, index) = Fixture::new([("flights", 1)], []).open();
+        let query = Query::parse("flghits").unwrap();
+        let id = lexicon.id(&LookupKey::new("flights")).unwrap();
+        let mut search = CorrectionSearch::new(&lexicon, &index, &query);
+        assert!(
+            index
+                .edit_postings(query.active(), EditSearch::FuzzyPrefix)
+                .any(|hit| hit == id)
+        );
+
+        let corrections = search.rank();
+        let prefixes = search.fuzzy_prefixes();
+
+        assert!(corrections[0].verified_edit);
+        assert_eq!(prefixes[&id], Distances { full: 2, prefix: 2 });
+    }
+
+    #[test]
+    fn when_a_prefix_is_within_one_edit_then_search_should_skip_wider_matches() {
+        let (lexicon, index) = Fixture::new([("flight", 1), ("light", 2)], []).open();
+        let query = Query::parse("flights").unwrap();
+        let flight = lexicon.id(&LookupKey::new("flight")).unwrap();
+
+        let matches = CorrectionSearch::new(&lexicon, &index, &query).fuzzy_prefixes();
+
+        assert!(matches.keys().copied().eq([flight]));
+    }
 
     #[test]
     fn when_an_edit_survives_then_sound_should_recover_a_rejected_hit_without_widening() {
@@ -104,17 +204,17 @@ mod tests {
         let sanforized = lexicon.id(&LookupKey::new("sanforized")).unwrap();
         let synchronized = lexicon.id(&LookupKey::new("synchronized")).unwrap();
 
-        let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
         assert_eq!(candidates.len(), 2);
         assert_eq!(candidates[0].id, sanforized);
         assert!(candidates[0].verified_edit);
-        assert_eq!(candidates[0].distance, 2);
+        assert_eq!(candidates[0].distances.full, 2);
         assert_eq!(
             candidates[1],
             Candidate {
                 id: synchronized,
-                distance: 3,
+                distances: Distances { full: 3, prefix: 3 },
                 frequency: 2,
                 verified_edit: false,
                 shared_sound: true,
@@ -129,7 +229,7 @@ mod tests {
         let (lexicon, index) = fixture.open();
         let query = Query::parse("synchronized").unwrap();
 
-        let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
         assert_eq!(candidates.len(), 2);
         assert_ne!(candidates[0].id, candidates[1].id);
@@ -146,11 +246,11 @@ mod tests {
             let query = Query::parse(input).unwrap();
             let id = lexicon.id(&LookupKey::new(target)).unwrap();
 
-            let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+            let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
             assert_eq!(candidates[0].id, id);
             assert!(candidates[0].verified_edit);
-            assert_eq!(candidates[0].distance, 3);
+            assert_eq!(candidates[0].distances.full, 3);
         }
     }
 
@@ -173,11 +273,16 @@ mod tests {
         ] {
             let query = Query::parse(input).unwrap();
 
-            let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+            let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
             let words: Vec<_> = candidates
                 .iter()
-                .map(|candidate| (lexicon.word(candidate.id).unwrap(), candidate.distance))
+                .map(|candidate| {
+                    (
+                        lexicon.word(candidate.id).unwrap(),
+                        candidate.distances.full,
+                    )
+                })
                 .collect();
             assert_eq!(words, expected);
         }
@@ -194,14 +299,14 @@ mod tests {
         let [file, field, fuel] =
             ["file", "field", "fuel"].map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
 
-        let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
         assert_eq!(candidates.len(), 3);
         assert_eq!(
             candidates[0],
             Candidate {
                 id: file,
-                distance: 1,
+                distances: Distances { full: 1, prefix: 1 },
                 frequency: 0,
                 verified_edit: true,
                 shared_sound: true,
@@ -223,12 +328,12 @@ mod tests {
         let cot = lexicon.id(&LookupKey::new("cot")).unwrap();
         let cottage = lexicon.id(&LookupKey::new("cottage")).unwrap();
 
-        let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
         assert_eq!(candidates[0].id, cottage);
         assert!(candidates[0].mapped);
         assert!(!candidates[0].verified_edit);
-        assert_eq!(candidates[0].distance, 5);
+        assert_eq!(candidates[0].distances.full, 5);
         assert_eq!(candidates[1].id, cot);
         assert!(candidates[1].verified_edit);
         assert!(candidates.iter().all(|candidate| !candidate.shared_sound));
@@ -240,14 +345,14 @@ mod tests {
         let (lexicon, index) = fixture.open();
         let query = Query::parse("cat").unwrap();
 
-        let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
         let words: Vec<_> = candidates
             .iter()
             .map(|candidate| lexicon.word(candidate.id).unwrap())
             .collect();
         assert_eq!(words, ["cat", "rat", "bat", "mat"]);
-        assert_eq!(candidates[0].distance, 0);
+        assert_eq!(candidates[0].distances.full, 0);
     }
 
     #[test]
@@ -257,7 +362,7 @@ mod tests {
         for input in ["time of ", "quorvex", "quorvexx"] {
             let query = Query::parse(input).unwrap();
 
-            let candidates = CorrectionSearch::rank(&lexicon, &index, &query);
+            let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
 
             assert!(candidates.is_empty());
         }

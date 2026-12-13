@@ -1,38 +1,65 @@
 use crate::anchor::Anchor;
 use crate::completion::{Candidate, Ranking, Tier};
 use crate::query::Query;
-use spell_db::{CompletionIndex, GlobalCandidates, LexicalId, LexicalRange, Lexicon};
+use spell_db::{CompletionIndex, ContinuationBucket, GlobalCandidates, LexicalId, Lexicon};
 use spell_text::LookupKey;
 
 pub struct Completer<'a> {
     lexicon: &'a Lexicon,
     index: &'a CompletionIndex,
+    prefix: &'a LookupKey,
+    two_words: Option<ContinuationBucket<'a>>,
+    one_word: Option<ContinuationBucket<'a>>,
 }
 
 impl<'a> Completer<'a> {
-    pub fn new(lexicon: &'a Lexicon, index: &'a CompletionIndex) -> Self {
-        Self { lexicon, index }
+    pub fn new(lexicon: &'a Lexicon, index: &'a CompletionIndex, query: &'a Query<'_>) -> Self {
+        let (two_words, one_word) = match query.anchor() {
+            Anchor::None => (None, None),
+            Anchor::One(latest) => (None, index.bucket(None, latest)),
+            Anchor::Two(older, latest) => (
+                index.bucket(Some(older), latest),
+                index.bucket(None, latest),
+            ),
+        };
+        Self {
+            lexicon,
+            index,
+            prefix: query.active(),
+            two_words,
+            one_word,
+        }
     }
 
-    pub fn complete(&self, query: &Query, limit: usize) -> Vec<Candidate> {
+    pub fn complete(&self, limit: usize) -> Vec<Candidate> {
         if limit == 0 {
             return Vec::new();
         }
 
         let mut ranking = Ranking::new(limit);
-        if let Anchor::One(latest) | Anchor::Two(_, latest) = query.anchor() {
-            let range = self.lexicon.prefix_range(query.active());
-            if let Anchor::Two(older, _) = query.anchor() {
-                self.fill_context(&mut ranking, &range, Some(older), latest);
+        if self.two_words.is_some() || self.one_word.is_some() {
+            let range = self.lexicon.prefix_range(self.prefix);
+            if let Some(bucket) = &self.two_words {
+                ranking.fill(
+                    bucket
+                        .matches(&range)
+                        .map(|(id, count)| self.candidate(id, Tier::TwoWords(count))),
+                );
             }
-            if !ranking.is_full() {
-                self.fill_context(&mut ranking, &range, None, latest);
+            if !ranking.is_full()
+                && let Some(bucket) = &self.one_word
+            {
+                ranking.fill(
+                    bucket
+                        .matches(&range)
+                        .map(|(id, count)| self.candidate(id, Tier::OneWord(count))),
+                );
             }
         }
 
         if !ranking.is_full() {
             let global = |id| self.candidate(id, Tier::Global);
-            match self.index.global(self.lexicon, query.active(), limit) {
+            match self.index.global(self.lexicon, self.prefix, limit) {
                 GlobalCandidates::Ranked(ids) => ranking.fill(ids.iter().copied().map(global)),
                 GlobalCandidates::Range(range) => ranking.fill(range.iter().map(global)),
             }
@@ -40,25 +67,14 @@ impl<'a> Completer<'a> {
         ranking.into_ranked()
     }
 
-    fn fill_context(
-        &self,
-        ranking: &mut Ranking,
-        range: &LexicalRange,
-        older: Option<&LookupKey>,
-        latest: &LookupKey,
-    ) {
-        if let Some(bucket) = self.index.bucket(older, latest) {
-            let tier = if older.is_some() {
-                Tier::TwoWords
-            } else {
-                Tier::OneWord
-            };
-            ranking.fill(
-                bucket
-                    .matches(range)
-                    .map(|(id, count)| self.candidate(id, tier(count))),
-            );
+    pub fn tier(&self, id: LexicalId) -> Tier {
+        if let Some(count) = self.two_words.as_ref().and_then(|bucket| bucket.count(id)) {
+            return Tier::TwoWords(count);
         }
+        if let Some(count) = self.one_word.as_ref().and_then(|bucket| bucket.count(id)) {
+            return Tier::OneWord(count);
+        }
+        Tier::Global
     }
 
     fn candidate(&self, id: LexicalId, tier: Tier) -> Candidate {
@@ -98,7 +114,6 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let completer = Completer::new(&lexicon, &index);
 
         for (input, limit, expected) in [
             ("f", 3, &["for", "flight", "filming"][..]),
@@ -112,7 +127,7 @@ mod tests {
             ("x", 5, &[]),
         ] {
             let query = Query::parse(input).unwrap();
-            let results = completer.complete(&query, limit);
+            let results = Completer::new(&lexicon, &index, &query).complete(limit);
 
             let words: Vec<_> = results
                 .iter()
@@ -147,7 +162,6 @@ mod tests {
         )
         .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let completer = Completer::new(&lexicon, &index);
         let expected = [
             ("flight", Tier::TwoWords(2), 234),
             ("filming", Tier::TwoWords(2), 53),
@@ -163,7 +177,7 @@ mod tests {
 
         for input in ["time of f", "time of "] {
             let query = Query::parse(input).unwrap();
-            let results = completer.complete(&query, 5);
+            let results = Completer::new(&lexicon, &index, &query).complete(5);
 
             assert_eq!(results, expected);
         }
@@ -180,7 +194,6 @@ mod tests {
         let bytes =
             CompletionBuilder::build(&lexicon, [(&of_fluid, 3)], [(&time_of_flight, 2)]).unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let completer = Completer::new(&lexicon, &index);
 
         for (input, word, tier) in [
             ("quorvex of f", "fluid", Tier::OneWord(3)),
@@ -188,7 +201,7 @@ mod tests {
             ("time of flu", "fluid", Tier::OneWord(3)),
         ] {
             let query = Query::parse(input).unwrap();
-            let results = completer.complete(&query, 1);
+            let results = Completer::new(&lexicon, &index, &query).complete(1);
 
             assert_eq!(lexicon.word(results[0].id), Some(word));
             assert_eq!(results[0].tier, tier);
@@ -229,7 +242,6 @@ mod tests {
         )
         .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let completer = Completer::new(&lexicon, &index);
 
         for (input, depth, prefix) in [
             ("f", 0, "f"),
@@ -239,6 +251,7 @@ mod tests {
             ("time of ", 2, ""),
         ] {
             let query = Query::parse(input).unwrap();
+            let completer = Completer::new(&lexicon, &index, &query);
             let mut expected = Vec::new();
             for (word, frequency, one, two) in rows {
                 if !word.starts_with(prefix) {
@@ -268,7 +281,7 @@ mod tests {
             });
 
             for limit in [0, 1, 2, 3, 4, 5, 6, 10, usize::MAX] {
-                let results = completer.complete(&query, limit);
+                let results = completer.complete(limit);
 
                 assert_eq!(
                     results,

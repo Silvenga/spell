@@ -1,30 +1,14 @@
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "The engine API in spell-k8i.9 will consume query anchors"
-    )
-)]
 mod anchor;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "The engine API in spell-k8i.9 will consume exact completions"
-    )
-)]
+mod build_error;
 mod completion;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "The engine in spell-k8i.9 will rank corrections")
-)]
 mod corrections;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "The engine API in spell-k8i.9 will consume parsed queries"
-    )
-)]
+mod engine;
 mod query;
+mod spelling;
+mod suggestion_ranking;
+mod suggestion_result;
+
+pub use build_error::BuildError;
+pub use engine::Engine;
+pub use spelling::Spelling;
+pub use suggestion_result::SuggestionResult;

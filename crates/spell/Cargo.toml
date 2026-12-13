@@ -10,3 +10,6 @@ workspace = true
 [dependencies]
 spell-db.workspace = true
 spell-text.workspace = true
+
+[dev-dependencies]
+spell-db = { workspace = true, features = ["writer"] }

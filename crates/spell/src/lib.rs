@@ -10,9 +10,16 @@ mod anchor;
     not(test),
     expect(
         dead_code,
+        unused_imports,
+        reason = "The engine API in spell-k8i.9 will consume exact completions"
+    )
+)]
+mod completion;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
         reason = "The engine API in spell-k8i.9 will consume parsed queries"
     )
 )]
 mod query;
-
-use spell_db as _;

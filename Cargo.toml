@@ -37,6 +37,7 @@ absolute_paths = "warn"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
+assert_fs = "1.1.4"
 clap = { version = "4.6.10", features = ["derive"] }
 rphonetic = "4.0.3"
 sha2 = { version = "0.11.3", default-features = false }

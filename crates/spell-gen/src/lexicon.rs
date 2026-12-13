@@ -1,5 +1,6 @@
 use crate::sources::Sources;
 use anyhow::{Context, Result, ensure};
+use spell_db::LexiconBuilder;
 use spell_text::LookupKey;
 use std::collections::BTreeMap;
 use std::io::BufRead;
@@ -32,8 +33,9 @@ impl Lexicon {
         Ok(Self { counts })
     }
 
-    pub fn contains(&self, key: &LookupKey) -> bool {
-        self.counts.contains_key(key)
+    pub fn build(self) -> Result<Vec<u8>> {
+        let entries = self.counts.iter().map(|(key, count)| (key, *count));
+        Ok(LexiconBuilder::build(entries)?)
     }
 }
 
@@ -61,12 +63,14 @@ mod tests {
         let inventory = "color\nflight\n";
         let sentences = "1\tColour in flight.\n";
 
-        let lexicon = Lexicon::read(inventory.as_bytes(), sentences.as_bytes())?;
+        let bytes = Lexicon::read(inventory.as_bytes(), sentences.as_bytes())?.build()?;
+        let lexicon = spell_db::Lexicon::open(&bytes, None)?;
 
-        assert_eq!(
-            lexicon.counts,
-            BTreeMap::from([(LookupKey::new("color"), 0), (LookupKey::new("flight"), 1)])
-        );
+        let color = lexicon.id(&LookupKey::new("color")).unwrap();
+        let flight = lexicon.id(&LookupKey::new("flight")).unwrap();
+        assert_eq!(lexicon.frequency(color), Some(0));
+        assert_eq!(lexicon.frequency(flight), Some(1));
+        assert!(!lexicon.contains(&LookupKey::new("colour")));
         Ok(())
     }
 }

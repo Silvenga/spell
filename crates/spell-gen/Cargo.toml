@@ -10,5 +10,9 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+sha2.workspace = true
 spell-db = { workspace = true, features = ["writer"] }
 spell-text.workspace = true
+
+[dev-dependencies]
+assert_fs.workspace = true

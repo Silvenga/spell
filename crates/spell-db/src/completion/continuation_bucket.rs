@@ -43,9 +43,9 @@ mod tests {
     #[test]
     fn when_filtering_by_prefix_then_matches_should_preserve_lexical_order_and_counts() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = Fixtures::two_contexts();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let of = LookupKey::new("of");
         let bucket = index.bucket(None, &of).unwrap();
         let pair = index.bucket(Some(&LookupKey::new("time")), &of).unwrap();

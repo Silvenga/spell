@@ -70,11 +70,12 @@ mod tests {
     fn when_depths_share_a_key_then_postings_should_match_exhaustive_subsequence_counts() {
         let words = ["a", "atom", "cat"].map(LookupKey::new);
         let bytes = LexiconBuilder::build(words.iter().map(|word| (word, 0))).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let targets = words.each_ref().map(|word| lexicon.id(word).unwrap());
 
         let built = EditIndexBuilder::build(&lexicon).unwrap();
-        let index = EditIndex::read(built.directory(), built.postings(), lexicon.len()).unwrap();
+        let index = EditIndex::new(built.directory(), built.postings());
+        index.validate(lexicon.len()).unwrap();
 
         for (query, expected_r2, expected_r3) in [
             ("a", [2, 0, 1], [2, 1, 2]),
@@ -96,9 +97,10 @@ mod tests {
     fn when_a_fuzzy_probe_needs_three_inventory_deletions_then_it_should_read_the_tail() {
         let flights = LookupKey::new("flights");
         let bytes = LexiconBuilder::build([(&flights, 0)]).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let built = EditIndexBuilder::build(&lexicon).unwrap();
-        let index = EditIndex::read(built.directory(), built.postings(), lexicon.len()).unwrap();
+        let index = EditIndex::new(built.directory(), built.postings());
+        index.validate(lexicon.len()).unwrap();
         let query = LookupKey::new("flix");
 
         let hits = index.postings(&query, EditSearch::FuzzyPrefix);

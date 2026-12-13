@@ -1,6 +1,4 @@
 use crate::corrections::{EditRecordBytes, PhoneticCodesBytes, PhoneticRecordBytes, TargetStart};
-use crate::framing::Sections;
-#[cfg(feature = "writer")]
 use crate::framing::{LexiconFrame, WriteError, Writer};
 use crate::inventory::LexicalIdBytes;
 use crate::strings::StringOffset;
@@ -17,22 +15,7 @@ pub struct CorrectionSections<'a> {
     pub target_ids: &'a [LexicalIdBytes],
 }
 
-impl<'a> CorrectionSections<'a> {
-    pub fn read(sections: &Sections<'a>) -> Self {
-        Self {
-            edit_directory: sections.records(1).expect("validated edit directory"),
-            edit_postings: sections.records(2).expect("validated edit postings"),
-            phonetic_codes: sections.records(3).expect("validated phonetic codes"),
-            phonetic_directory: sections.records(4).expect("validated phonetic directory"),
-            phonetic_postings: sections.records(5).expect("validated phonetic postings"),
-            misspelling_queries: sections.get(6).expect("validated misspelling queries"),
-            misspelling_offsets: sections.records(7).expect("validated misspelling offsets"),
-            target_starts: sections.records(8).expect("validated target starts"),
-            target_ids: sections.records(9).expect("validated target IDs"),
-        }
-    }
-
-    #[cfg(feature = "writer")]
+impl CorrectionSections<'_> {
     pub fn write(&self, lexicon: &LexiconFrame) -> Result<Vec<u8>, WriteError> {
         Writer::correction(
             lexicon,

@@ -73,16 +73,11 @@ mod tests {
     fn when_codes_are_absent_or_repeated_then_only_distinct_nonempty_pairs_should_be_inverted() {
         let words = ["h", "raj", "synchronized", "syncorized"].map(LookupKey::new);
         let bytes = LexiconBuilder::build(words.iter().map(|word| (word, 0))).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
 
         let built = PhoneticIndexBuilder::build(&lexicon).unwrap();
-        let index = PhoneticIndex::read(
-            built.forward(),
-            built.directory(),
-            built.postings(),
-            lexicon.len(),
-        )
-        .unwrap();
+        let index = PhoneticIndex::new(built.forward(), built.directory(), built.postings());
+        index.validate(lexicon.len()).unwrap();
 
         let expected = [1_u32, 1, 2, 3, 2].map(u32::to_le_bytes);
         assert_eq!(built.postings(), expected);
@@ -96,7 +91,7 @@ mod tests {
     fn when_a_non_ascii_suffix_follows_the_edit_prefix_then_phonetic_construction_should_fail() {
         let word = LookupKey::new("abcdefg\u{f8}");
         let bytes = LexiconBuilder::build([(&word, 0)]).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
 
         let result = PhoneticIndexBuilder::build(&lexicon);
 

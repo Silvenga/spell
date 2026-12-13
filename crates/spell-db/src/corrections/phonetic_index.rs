@@ -12,21 +12,28 @@ pub struct PhoneticIndex<'a> {
 }
 
 impl<'a> PhoneticIndex<'a> {
-    pub fn read(
+    pub fn new(
         forward: &'a [PhoneticCodesBytes],
         directory: &'a [PhoneticRecordBytes],
         postings: &'a [LexicalIdBytes],
-        word_count: usize,
-    ) -> Result<Self, PhoneticIndexError> {
-        if forward.len() != word_count {
+    ) -> Self {
+        Self {
+            forward,
+            directory,
+            postings,
+        }
+    }
+
+    pub fn validate(&self, word_count: usize) -> Result<(), PhoneticIndexError> {
+        if self.forward.len() != word_count {
             return Err(PhoneticIndexError::CountMismatch {
                 words: word_count,
-                pairs: forward.len(),
+                pairs: self.forward.len(),
             });
         }
 
         let mut expected = 0;
-        for (id, record) in forward.iter().enumerate() {
+        for (id, record) in self.forward.iter().enumerate() {
             for code in PhoneticCodes::read(record).distinct() {
                 let mut padding = code
                     .into_iter()
@@ -38,36 +45,32 @@ impl<'a> PhoneticIndex<'a> {
             }
         }
         // Strict ordering and forward membership prove uniqueness. Equal counts prove coverage.
-        if postings.len() != expected {
+        if self.postings.len() != expected {
             return Err(PhoneticIndexError::PostingCount {
                 expected,
-                actual: postings.len(),
+                actual: self.postings.len(),
             });
         }
-        let index = Self {
-            forward,
-            directory,
-            postings,
-        };
-        if index.start(0) != 0 {
+        if self.start(0) != 0 {
             return Err(PhoneticIndexError::OrphanPostings);
         }
 
         let mut previous = [0; 4];
-        for (position, record) in directory.iter().enumerate() {
+        for (position, record) in self.directory.iter().enumerate() {
             let code = PhoneticRecord::read(record).code;
             if code <= previous {
                 return Err(PhoneticIndexError::CodeOrder(position));
             }
             previous = code;
-            let range = index.range(position);
-            if range.is_empty() || range.end > postings.len() {
+            let range = self.range(position);
+            if range.is_empty() || range.end > self.postings.len() {
                 return Err(PhoneticIndexError::InvalidBounds(position));
             }
             let mut previous_id = None;
-            for &bytes in &postings[range] {
+            for &bytes in &self.postings[range] {
                 let id = u32::from_le_bytes(bytes);
-                let pair = forward
+                let pair = self
+                    .forward
                     .get(id as usize)
                     .ok_or(PhoneticIndexError::InvalidId(id))?;
                 if previous_id.is_some_and(|previous| id <= previous) {
@@ -79,22 +82,23 @@ impl<'a> PhoneticIndex<'a> {
                 previous_id = Some(id);
             }
         }
-        Ok(index)
+        Ok(())
     }
 
     pub fn codes(&self, id: LexicalId) -> Option<PhoneticCodes> {
         self.forward.get(id.index()).map(PhoneticCodes::read)
     }
 
-    pub fn postings(&self, codes: PhoneticCodes) -> impl Iterator<Item = LexicalId> {
+    pub fn postings(self, codes: PhoneticCodes) -> impl Iterator<Item = LexicalId> {
+        let directory = self.directory;
         codes
             .distinct()
-            .filter_map(|code| {
-                self.directory
+            .filter_map(move |code| {
+                directory
                     .binary_search_by_key(&code, |bytes| PhoneticRecord::read(bytes).code)
                     .ok()
             })
-            .flat_map(|position| &self.postings[self.range(position)])
+            .flat_map(move |position| &self.postings[self.range(position)])
             .map(|&bytes| LexicalId::from_le_bytes(bytes))
     }
 
@@ -145,37 +149,39 @@ mod tests {
     fn when_only_the_alternate_matches_then_the_word_should_supply_sound_evidence() {
         let forward = [*b"SNXRSNKR"];
         let directory = [*b"SNKR\0\0\0\0", *b"SNXR\x01\0\0\0"];
-        let index = PhoneticIndex::read(&forward, &directory, &[[0; 4]; 2], 1).unwrap();
+        let index = PhoneticIndex::new(&forward, &directory, &[[0; 4]; 2]);
+        index.validate(1).unwrap();
         let query = PhoneticCodes::for_query(&LookupKey::new("Syncorized"));
         let target = LexicalId::from_le_bytes(0_u32.to_le_bytes());
 
+        let shared = query.shares_sound(index.codes(target).unwrap());
         let hits = index.postings(query);
 
         assert!(hits.eq([target]));
-        assert!(query.shares_sound(index.codes(target).unwrap()));
+        assert!(shared);
     }
 
     #[test]
-    fn when_codes_have_invalid_symbols_or_padding_then_read_should_reject_them() {
+    fn when_codes_have_invalid_symbols_or_padding_then_validation_should_reject_them() {
         for forward in [b"a\0\0\0SNKR", b"SNKRS\0KR", b"SNKRS1KR"] {
-            let result = PhoneticIndex::read(slice::from_ref(forward), &[], &[], 1);
+            let result = PhoneticIndex::new(slice::from_ref(forward), &[], &[]).validate(1);
 
             assert_eq!(result.unwrap_err(), PhoneticIndexError::InvalidCode(0));
         }
     }
 
     #[test]
-    fn when_the_inversion_is_inconsistent_then_read_should_reject_it() {
+    fn when_the_inversion_is_inconsistent_then_validation_should_reject_it() {
         let forward = [*b"SNKRSNKR"; 2];
         let directory = [*b"SNKR\0\0\0\0"];
         let wrong_code = [*b"SNXR\0\0\0\0"];
         let unknown_ids = [0, 2].map(u32::to_le_bytes);
         let ids = [0, 1].map(u32::to_le_bytes);
 
-        let missing = PhoneticIndex::read(&forward, &directory, &ids[..1], 2);
-        let duplicate = PhoneticIndex::read(&forward, &directory, &[[0; 4]; 2], 2);
-        let unknown = PhoneticIndex::read(&forward, &directory, &unknown_ids, 2);
-        let wrong = PhoneticIndex::read(&forward, &wrong_code, &ids, 2);
+        let missing = PhoneticIndex::new(&forward, &directory, &ids[..1]).validate(2);
+        let duplicate = PhoneticIndex::new(&forward, &directory, &[[0; 4]; 2]).validate(2);
+        let unknown = PhoneticIndex::new(&forward, &directory, &unknown_ids).validate(2);
+        let wrong = PhoneticIndex::new(&forward, &wrong_code, &ids).validate(2);
 
         assert_eq!(
             missing.unwrap_err(),

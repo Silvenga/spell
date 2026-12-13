@@ -12,7 +12,7 @@ pub struct CompletionSections<'a> {
 }
 
 impl<'a> CompletionSections<'a> {
-    pub fn read(sections: &Sections<'a>) -> Self {
+    pub fn read(sections: &'a Sections) -> Self {
         Self {
             anchors: sections.get(1).expect("validated anchor bytes"),
             offsets: sections.records(2).expect("validated anchor offsets"),

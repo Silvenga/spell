@@ -64,7 +64,7 @@ mod tests {
         let sentences = "1\tColour in flight.\n";
 
         let bytes = Lexicon::read(inventory.as_bytes(), sentences.as_bytes())?.build()?;
-        let lexicon = spell_db::Lexicon::open(&bytes, None)?;
+        let lexicon = spell_db::Lexicon::open(bytes, None)?;
 
         let color = lexicon.id(&LookupKey::new("color")).unwrap();
         let flight = lexicon.id(&LookupKey::new("flight")).unwrap();

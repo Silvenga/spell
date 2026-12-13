@@ -86,9 +86,9 @@ mod tests {
         .map(|(word, count)| (LookupKey::new(word), count));
         let inventory =
             LexiconBuilder::build(words.iter().map(|(key, count)| (key, *count))).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
 
         for letter in 'a'..='z' {
             let prefix = LookupKey::new(&letter.to_string());
@@ -109,9 +109,9 @@ mod tests {
         let words =
             ["fan", "fig", "film", "fin", "fit", "fly", "fog", "\u{f8}re"].map(LookupKey::new);
         let inventory = LexiconBuilder::build(words.iter().map(|key| (key, 1))).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
 
         for (text, limit) in [("f", 6), ("fi", 1), ("", 5), ("\u{f8}", 5)] {
             let prefix = LookupKey::new(text);

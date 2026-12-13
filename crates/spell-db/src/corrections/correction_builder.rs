@@ -39,18 +39,18 @@ mod tests {
     fn when_pairs_are_reordered_then_the_same_artifact_should_supply_all_three_sources() {
         let [query, field, file] = ["fiel", "field", "file"].map(LookupKey::new);
         let inventory = LexiconBuilder::build([(&file, 0), (&field, 2)]).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let pairs = [(&query, &file), (&query, &field)];
         let field_id = lexicon.id(&field).unwrap();
         let file_id = lexicon.id(&file).unwrap();
 
         let bytes = CorrectionBuilder::build(&lexicon, pairs).unwrap();
         let reordered = CorrectionBuilder::build(&lexicon, pairs.into_iter().rev()).unwrap();
-        let index = CorrectionIndex::open(&lexicon, &bytes, None).unwrap();
+        assert_eq!(bytes, reordered);
+        let index = CorrectionIndex::open(&lexicon, bytes, None).unwrap();
         let mut edits = index.edit_postings(&query, EditSearch::Correction);
         let codes = PhoneticCodes::for_query(&query);
 
-        assert_eq!(bytes, reordered);
         assert!(edits.any(|id| id == field_id));
         assert!(index.phonetic_postings(codes).eq([file_id]));
         assert!(codes.shares_sound(index.phonetic_codes(file_id).unwrap()));
@@ -62,10 +62,10 @@ mod tests {
         let query = LookupKey::new("heighar");
         let target = LookupKey::new("hierarchy");
         let inventory = LexiconBuilder::build([(&target, 0)]).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let target_id = lexicon.id(&target).unwrap();
         let bytes = CorrectionBuilder::build(&lexicon, []).unwrap();
-        let index = CorrectionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CorrectionIndex::open(&lexicon, bytes, None).unwrap();
 
         let ordinary = index.edit_postings(&query, EditSearch::FuzzyPrefix);
         let mut widened = index.edit_postings(&query, EditSearch::WidenedFuzzyPrefix);

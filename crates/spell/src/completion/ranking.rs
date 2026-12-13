@@ -51,7 +51,7 @@ mod tests {
     fn when_candidates_arrive_out_of_order_then_ranking_should_keep_the_best_matches() {
         let keys = ["a", "b", "c", "d", "e", "f"].map(LookupKey::new);
         let bytes = LexiconBuilder::build(keys.iter().map(|key| (key, 0))).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let candidate = |key, tier, frequency| Candidate {
             id: lexicon.id(key).unwrap(),
             tier,

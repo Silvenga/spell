@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn when_building_the_reference_index_then_bytes_should_match_exactly() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let of_cat = ["of", "cat"].map(LookupKey::new);
 
         let bytes = CompletionBuilder::build(&lexicon, [(&of_cat, 5)], []).unwrap();
@@ -143,18 +143,18 @@ mod tests {
     #[test]
     fn when_there_are_no_counts_then_build_should_emit_the_empty_index() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
 
         let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
 
         assert_eq!(bytes, Fixtures::empty_completion());
-        assert!(CompletionIndex::open(&lexicon, &bytes, None).is_ok());
+        assert!(CompletionIndex::open(&lexicon, bytes, None).is_ok());
     }
 
     #[test]
     fn when_targets_are_unordered_then_build_should_preserve_direct_counts() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let of_cat = ["of", "cat"].map(LookupKey::new);
         let of_a = ["of", "a"].map(LookupKey::new);
         let time_of_cat = ["time", "of", "cat"].map(LookupKey::new);
@@ -170,7 +170,7 @@ mod tests {
     fn when_contexts_are_reordered_then_rebuilds_should_preserve_bytes_and_lookups() {
         let [cat, runs, fast] = ["cat", "runs", "fast"].map(LookupKey::new);
         let inventory = LexiconBuilder::build([(&cat, 5), (&runs, 0), (&fast, 3)]).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let a_cat = ["a", "cat"].map(LookupKey::new);
         let cat_runs = ["cat", "runs"].map(LookupKey::new);
         let runs_fast = ["runs", "fast"].map(LookupKey::new);
@@ -186,13 +186,13 @@ mod tests {
             trigrams.into_iter().rev(),
         )
         .unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        assert_eq!(bytes, reversed);
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
 
         let target = lexicon.id(&runs).unwrap();
         let one = index.bucket(None, &cat).unwrap();
         let two = index.bucket(Some(&LookupKey::new("a")), &cat).unwrap();
 
-        assert_eq!(bytes, reversed);
         assert_eq!(one.count(target), Some(2));
         assert!(two.matches(&lexicon.prefix_range(&runs)).eq([(target, 1)]));
     }
@@ -201,7 +201,7 @@ mod tests {
     fn when_a_bucket_skips_a_lexical_id_then_prefix_matches_should_preserve_full_width_counts() {
         let words = ["fan", "fig", "fit"].map(LookupKey::new);
         let inventory = LexiconBuilder::build(words.iter().map(|word| (word, 0))).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let fan = ["\u{f8}", "fan"].map(LookupKey::new);
         let fit = ["\u{f8}", "fit"].map(LookupKey::new);
         let target = lexicon.id(&fit[1]).unwrap();
@@ -209,7 +209,7 @@ mod tests {
 
         let bytes =
             CompletionBuilder::build(&lexicon, [(&fan, 1), (&fit, 0x1234_5678)], []).unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let bucket = index.bucket(None, &fit[0]).unwrap();
 
         assert!(bucket.matches(&range).eq([(target, 0x1234_5678)]));
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn when_normalized_tuples_repeat_then_build_should_reject_duplicate_counts() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let first = ["Time", "of", "cat"].map(LookupKey::new);
         let second = ["time", "OF", "cat"].map(LookupKey::new);
 
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn when_a_count_row_is_invalid_then_build_should_report_the_cause() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let empty = ["", "cat"].map(LookupKey::new);
         let missing = ["of", "dog"].map(LookupKey::new);
         let valid = ["of", "cat"].map(LookupKey::new);
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn when_combined_counts_exceed_v1_then_build_should_fail_before_allocating() {
         let inventory = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let bigram = ["of", "cat"].map(LookupKey::new);
         let trigram = ["time", "of", "cat"].map(LookupKey::new);
         let bigrams = iter::repeat_n((&bigram, 1), u32::MAX as usize / 8);

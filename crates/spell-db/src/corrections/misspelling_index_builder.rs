@@ -75,7 +75,7 @@ mod tests {
     fn when_normalized_pairs_overlap_then_lookup_should_keep_all_distinct_targets_in_id_order() {
         let [field, file, resume] = ["field", "file", "resume"].map(LookupKey::new);
         let bytes = LexiconBuilder::build([(&resume, 1), (&file, 0), (&field, 2)]).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let pairs = [
             ("RESUM", "R\u{e9}sum\u{e9}"),
             ("fiel", "file"),
@@ -86,14 +86,13 @@ mod tests {
 
         let entries = pairs.iter().map(|(query, target)| (query, target));
         let built = MisspellingIndexBuilder::build(&lexicon, entries).unwrap();
-        let index = MisspellingIndex::read(
+        let index = MisspellingIndex::new(
             built.queries().blob(),
             built.queries().offsets(),
             built.starts(),
             built.targets(),
-            lexicon.len(),
-        )
-        .unwrap();
+        );
+        index.validate(lexicon.len()).unwrap();
 
         let [fiel, resum] = ["FIEL", "resum"].map(LookupKey::new);
         let expected = [&field, &file].map(|word| lexicon.id(word).unwrap());
@@ -105,7 +104,7 @@ mod tests {
     #[test]
     fn when_the_target_is_unknown_then_build_should_identify_it() {
         let bytes = LexiconBuilder::build([]).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let query = LookupKey::new("fiel");
         let target = LookupKey::new("file");
 

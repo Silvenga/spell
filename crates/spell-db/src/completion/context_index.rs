@@ -1,8 +1,9 @@
 use crate::completion::{
-    AnchorId, CompletionError, ContextRecord, ContextRecordBytes, ContinuationBucket,
-    ContinuationRecord, ContinuationRecordBytes,
+    AnchorId, CompletionError, CompletionSections, ContextRecord, ContextRecordBytes,
+    ContinuationBucket, ContinuationRecord, ContinuationRecordBytes,
 };
-use crate::strings::{StringOffset, StringTable};
+use crate::framing::Sections;
+use crate::strings::StringTable;
 use spell_text::LookupKey;
 use std::ops::Range;
 
@@ -14,26 +15,24 @@ pub struct ContextIndex<'a> {
 }
 
 impl<'a> ContextIndex<'a> {
-    pub fn read(
-        blob: &'a [u8],
-        offsets: &'a [StringOffset],
-        directory: &'a [ContextRecordBytes],
-        continuations: &'a [ContinuationRecordBytes],
-        word_count: usize,
-    ) -> Result<Self, CompletionError> {
-        let anchors = StringTable::read(blob, offsets)?;
+    pub fn new(sections: &'a Sections) -> Self {
+        let sections = CompletionSections::read(sections);
+        Self {
+            anchors: StringTable::new(sections.anchors, sections.offsets),
+            directory: sections.contexts,
+            continuations: sections.continuations,
+        }
+    }
+
+    pub fn validate(&self, word_count: usize) -> Result<(), CompletionError> {
+        self.anchors.validate()?;
         let mut used = Vec::new();
-        used.try_reserve_exact(anchors.len())?;
-        used.resize(anchors.len(), false);
-        let index = Self {
-            anchors,
-            directory,
-            continuations,
-        };
+        used.try_reserve_exact(self.anchors.len())?;
+        used.resize(self.anchors.len(), false);
 
         // Walking backwards makes each validated start the end of the preceding bucket.
         let mut next = None;
-        for (context, bytes) in directory.iter().enumerate().rev() {
+        for (context, bytes) in self.directory.iter().enumerate().rev() {
             let record = ContextRecord::read(bytes);
             let older = match record.older {
                 0 => None,
@@ -46,12 +45,12 @@ impl<'a> ContextIndex<'a> {
             }
             next = Some(key);
 
-            let range = index.range(context);
+            let range = self.range(context);
             if range.is_empty() {
                 return Err(CompletionError::InvalidBucket(context));
             }
             let mut previous = None;
-            for (position, bytes) in (range.start..).zip(&continuations[range]) {
+            for (position, bytes) in (range.start..).zip(&self.continuations[range]) {
                 let continuation = ContinuationRecord::read(bytes);
                 let id = u32::from_le_bytes(continuation.target);
                 if id as usize >= word_count {
@@ -69,13 +68,13 @@ impl<'a> ContextIndex<'a> {
                 previous = Some(id);
             }
         }
-        if index.start(0) != 0 {
+        if self.start(0) != 0 {
             return Err(CompletionError::OrphanContinuations);
         }
         if let Some(position) = used.iter().position(|&seen| !seen) {
             return Err(CompletionError::UnusedAnchor(position + 1));
         }
-        Ok(index)
+        Ok(())
     }
 
     pub fn bucket(

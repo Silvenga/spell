@@ -1,27 +1,36 @@
 use crate::Sha256Digest;
 use crate::framing::{ArtifactKind, DirectoryEntry, Layout, ReadError, SectionId};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
-pub struct Sections<'a> {
-    bytes: &'a [u8],
+pub struct Sections {
+    bytes: Vec<u8>,
     layout: Layout,
 }
 
-impl<'a> Sections<'a> {
+impl Sections {
     pub fn read(
-        bytes: &'a [u8],
+        bytes: Vec<u8>,
         kind: ArtifactKind,
         lexicon_digest: Sha256Digest,
     ) -> Result<Self, ReadError> {
-        let layout = Layout::read(bytes, kind, lexicon_digest)?;
+        let layout = Layout::read(&bytes, kind, lexicon_digest)?;
         Ok(Self { bytes, layout })
     }
 
-    pub fn get(&self, id: SectionId) -> Option<&'a [u8]> {
+    pub fn verify_digest(&self, expected: Option<Sha256Digest>) -> Result<Sha256Digest, ReadError> {
+        let digest = Sha256::digest(&self.bytes).into();
+        if expected.is_some_and(|hash| hash != digest) {
+            return Err(ReadError::DigestMismatch);
+        }
+        Ok(digest)
+    }
+
+    pub fn get(&self, id: SectionId) -> Option<&[u8]> {
         Some(self.payload(self.entry(id)?))
     }
 
-    pub fn records<const WIDTH: usize>(&self, id: SectionId) -> Option<&'a [[u8; WIDTH]]> {
+    pub fn records<const WIDTH: usize>(&self, id: SectionId) -> Option<&[[u8; WIDTH]]> {
         let entry = self.entry(id)?;
         if entry.width as usize != WIDTH {
             return None;
@@ -34,7 +43,7 @@ impl<'a> Sections<'a> {
         self.layout.directory().get(id.checked_sub(1)? as usize)
     }
 
-    fn payload(&self, entry: &DirectoryEntry) -> &'a [u8] {
+    fn payload(&self, entry: &DirectoryEntry) -> &[u8] {
         &self.bytes[entry.offset as usize..entry.end() as usize]
     }
 }
@@ -50,7 +59,7 @@ mod tests {
         let mut bytes = Fixtures::lexicon();
         bytes[24] = 1;
 
-        let error = read_lexicon(&bytes).unwrap_err();
+        let error = read_lexicon(bytes).unwrap_err();
 
         assert_eq!(error, ReadError::Layout(LayoutError::NonzeroLexiconDigest));
     }
@@ -61,7 +70,7 @@ mod tests {
         bytes.truncate(103);
         bytes[16..20].copy_from_slice(&103_u32.to_le_bytes());
 
-        let error = read_lexicon(&bytes).unwrap_err();
+        let error = read_lexicon(bytes).unwrap_err();
 
         assert_eq!(error, ReadError::Truncated);
     }
@@ -73,7 +82,7 @@ mod tests {
             bytes.push(0);
             bytes[16..20].copy_from_slice(&declared.to_le_bytes());
 
-            let error = read_lexicon(&bytes).unwrap_err();
+            let error = read_lexicon(bytes).unwrap_err();
 
             assert_eq!(
                 error,
@@ -92,7 +101,7 @@ mod tests {
             let mut bytes = Fixtures::lexicon();
             bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 
-            let error = read_lexicon(&bytes).unwrap_err();
+            let error = read_lexicon(bytes).unwrap_err();
 
             assert_eq!(
                 error,
@@ -106,7 +115,7 @@ mod tests {
         let mut bytes = Fixtures::lexicon();
         bytes[80..84].copy_from_slice(&0x4000_0003_u32.to_le_bytes());
 
-        let error = read_lexicon(&bytes).unwrap_err();
+        let error = read_lexicon(bytes).unwrap_err();
 
         assert_eq!(error, ReadError::Layout(LayoutError::Overflow));
     }
@@ -116,12 +125,12 @@ mod tests {
         let mut bytes = Fixtures::lexicon();
         bytes[111] = 1;
 
-        let error = read_lexicon(&bytes).unwrap_err();
+        let error = read_lexicon(bytes).unwrap_err();
 
         assert_eq!(error, ReadError::InvalidPadding(2));
     }
 
-    fn read_lexicon(bytes: &[u8]) -> Result<Sections<'_>, ReadError> {
+    fn read_lexicon(bytes: Vec<u8>) -> Result<Sections, ReadError> {
         Sections::read(bytes, ArtifactKind::Lexicon, Header::NO_LEXICON_DIGEST)
     }
 }

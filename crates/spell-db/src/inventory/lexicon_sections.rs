@@ -1,5 +1,3 @@
-use crate::framing::Sections;
-#[cfg(feature = "writer")]
 use crate::framing::{WriteError, Writer};
 use crate::strings::StringOffset;
 
@@ -9,16 +7,7 @@ pub struct LexiconSections<'a> {
     pub counts: &'a [[u8; 4]],
 }
 
-impl<'a> LexiconSections<'a> {
-    pub fn read(sections: &Sections<'a>) -> Self {
-        Self {
-            words: sections.get(1).expect("validated inventory bytes"),
-            offsets: sections.records(2).expect("validated inventory offsets"),
-            counts: sections.records(3).expect("validated unigram counts"),
-        }
-    }
-
-    #[cfg(feature = "writer")]
+impl LexiconSections<'_> {
     pub fn write(&self) -> Result<Vec<u8>, WriteError> {
         Writer::lexicon(&[
             self.words,

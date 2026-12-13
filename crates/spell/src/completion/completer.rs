@@ -5,12 +5,12 @@ use spell_db::{CompletionIndex, GlobalCandidates, LexicalId, LexicalRange, Lexic
 use spell_text::LookupKey;
 
 pub struct Completer<'a> {
-    lexicon: &'a Lexicon<'a>,
-    index: &'a CompletionIndex<'a>,
+    lexicon: &'a Lexicon,
+    index: &'a CompletionIndex,
 }
 
 impl<'a> Completer<'a> {
-    pub fn new(lexicon: &'a Lexicon<'a>, index: &'a CompletionIndex<'a>) -> Self {
+    pub fn new(lexicon: &'a Lexicon, index: &'a CompletionIndex) -> Self {
         Self { lexicon, index }
     }
 
@@ -95,9 +95,9 @@ mod tests {
         .map(|(word, count)| (LookupKey::new(word), count));
         let inventory =
             LexiconBuilder::build(words.iter().map(|(key, count)| (key, *count))).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = CompletionBuilder::build(&lexicon, [], []).unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let completer = Completer::new(&lexicon, &index);
 
         for (input, limit, expected) in [
@@ -134,7 +134,7 @@ mod tests {
             (&for_word, 500),
         ])
         .unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let of_flight = ["of", "flight"].map(LookupKey::new);
         let of_four = ["of", "four"].map(LookupKey::new);
         let of_for = ["of", "for"].map(LookupKey::new);
@@ -146,7 +146,7 @@ mod tests {
             [(&time_of_flight, 2), (&time_of_filming, 2)],
         )
         .unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let completer = Completer::new(&lexicon, &index);
         let expected = [
             ("flight", Tier::TwoWords(2), 234),
@@ -174,12 +174,12 @@ mod tests {
         let [flight, fluid, for_word] = ["flight", "fluid", "for"].map(LookupKey::new);
         let inventory =
             LexiconBuilder::build([(&flight, 234), (&fluid, 18), (&for_word, 500)]).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let of_fluid = ["of", "fluid"].map(LookupKey::new);
         let time_of_flight = ["time", "of", "flight"].map(LookupKey::new);
         let bytes =
             CompletionBuilder::build(&lexicon, [(&of_fluid, 3)], [(&time_of_flight, 2)]).unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let completer = Completer::new(&lexicon, &index);
 
         for (input, word, tier) in [
@@ -212,7 +212,7 @@ mod tests {
         let words = rows.map(|(word, count, _, _)| (LookupKey::new(word), count));
         let inventory =
             LexiconBuilder::build(words.iter().map(|(key, count)| (key, *count))).unwrap();
-        let lexicon = Lexicon::open(&inventory, None).unwrap();
+        let lexicon = Lexicon::open(inventory, None).unwrap();
         let pairs = rows.map(|(word, _, count, _)| (["of", word].map(LookupKey::new), count));
         let triples =
             rows.map(|(word, _, _, count)| (["time", "of", word].map(LookupKey::new), count));
@@ -228,7 +228,7 @@ mod tests {
                 .map(|(keys, count)| (keys, *count)),
         )
         .unwrap();
-        let index = CompletionIndex::open(&lexicon, &bytes, None).unwrap();
+        let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let completer = Completer::new(&lexicon, &index);
 
         for (input, depth, prefix) in [

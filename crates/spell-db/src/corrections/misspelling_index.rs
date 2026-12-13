@@ -15,30 +15,32 @@ pub struct MisspellingIndex<'a> {
 }
 
 impl<'a> MisspellingIndex<'a> {
-    pub fn read(
+    pub fn new(
         blob: &'a [u8],
         offsets: &'a [StringOffset],
         starts: &'a [TargetStart],
         targets: &'a [LexicalIdBytes],
-        word_count: usize,
-    ) -> Result<Self, MisspellingIndexError> {
-        let queries = StringTable::read(blob, offsets)?;
-        let index = Self {
-            queries,
+    ) -> Self {
+        Self {
+            queries: StringTable::new(blob, offsets),
             starts,
             targets,
-        };
-        if starts.len() != index.queries.len() + 1 || index.start(0) != 0 {
+        }
+    }
+
+    pub fn validate(&self, word_count: usize) -> Result<(), MisspellingIndexError> {
+        self.queries.validate()?;
+        if self.starts.len() != self.queries.len() + 1 || self.start(0) != 0 {
             return Err(MisspellingIndexError::InvalidStarts);
         }
 
-        for position in 0..index.queries.len() {
-            let range = index.range(position);
-            if range.is_empty() || range.end > targets.len() {
+        for position in 0..self.queries.len() {
+            let range = self.range(position);
+            if range.is_empty() || range.end > self.targets.len() {
                 return Err(MisspellingIndexError::InvalidRange(position));
             }
             let mut previous = None;
-            for &target in &targets[range] {
+            for &target in &self.targets[range] {
                 let id = u32::from_le_bytes(target);
                 if id as usize >= word_count {
                     return Err(MisspellingIndexError::InvalidId(id));
@@ -49,13 +51,13 @@ impl<'a> MisspellingIndex<'a> {
                 previous = Some(id);
             }
         }
-        if index.start(index.queries.len()) != targets.len() {
+        if self.start(self.queries.len()) != self.targets.len() {
             return Err(MisspellingIndexError::InvalidStarts);
         }
-        Ok(index)
+        Ok(())
     }
 
-    pub fn targets(&self, query: &LookupKey) -> impl ExactSizeIterator<Item = LexicalId> {
+    pub fn targets(&self, query: &LookupKey) -> impl ExactSizeIterator<Item = LexicalId> + use<'a> {
         let matches = match self.queries.find(query) {
             Some(position) => &self.targets[self.range(position)],
             None => &[],
@@ -94,13 +96,14 @@ mod tests {
 
     #[test]
     fn when_there_are_no_mappings_then_lookup_should_return_no_targets() {
-        let index = MisspellingIndex::read(&[], &[[0; 4]], &[[0; 4]], &[], 0).unwrap();
+        let index = MisspellingIndex::new(&[], &[[0; 4]], &[[0; 4]], &[]);
+        index.validate(0).unwrap();
 
         assert_eq!(index.targets(&LookupKey::new("fiel")).len(), 0);
     }
 
     #[test]
-    fn when_target_ranges_do_not_partition_the_postings_then_read_should_reject_them() {
+    fn when_target_ranges_do_not_partition_the_postings_then_validation_should_reject_them() {
         let offsets = [0_u32, 1, 2].map(u32::to_le_bytes);
         let targets = [0_u32, 1, 2].map(u32::to_le_bytes);
         for values in [
@@ -112,14 +115,14 @@ mod tests {
         ] {
             let starts: Vec<_> = values.iter().copied().map(u32::to_le_bytes).collect();
 
-            let result = MisspellingIndex::read(b"ab", &offsets, &starts, &targets, 3);
+            let result = MisspellingIndex::new(b"ab", &offsets, &starts, &targets).validate(3);
 
             assert!(result.is_err());
         }
     }
 
     #[test]
-    fn when_target_ids_are_invalid_then_read_should_reject_them() {
+    fn when_target_ids_are_invalid_then_validation_should_reject_them() {
         let offsets = [0_u32, 4].map(u32::to_le_bytes);
         let starts = [0_u32, 2].map(u32::to_le_bytes);
         for (ids, expected) in [
@@ -129,7 +132,7 @@ mod tests {
         ] {
             let targets = ids.map(u32::to_le_bytes);
 
-            let result = MisspellingIndex::read(b"fiel", &offsets, &starts, &targets, 2);
+            let result = MisspellingIndex::new(b"fiel", &offsets, &starts, &targets).validate(2);
 
             assert_eq!(result.unwrap_err(), expected);
         }

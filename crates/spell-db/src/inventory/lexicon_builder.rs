@@ -54,7 +54,7 @@ mod tests {
 
         assert_eq!(bytes, Fixtures::lexicon());
         assert_eq!(ordered, bytes);
-        let lexicon = Lexicon::open(&bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
+        let lexicon = Lexicon::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
         let id = lexicon.id(&cat).unwrap();
         assert_eq!(lexicon.word(id), Some("cat"));
         assert_eq!(lexicon.frequency(id), Some(7));
@@ -66,7 +66,7 @@ mod tests {
         let longer = LookupKey::new("\u{f8}re");
 
         let bytes = LexiconBuilder::build([(&longer, u32::MAX), (&prefix, 0)]).unwrap();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
 
         let range = lexicon.prefix_range(&prefix);
         let entries = range
@@ -87,7 +87,7 @@ mod tests {
         let bytes = LexiconBuilder::build([]).unwrap();
 
         assert_eq!(bytes, Fixtures::empty_lexicon());
-        assert!(Lexicon::open(&bytes, None).unwrap().is_empty());
+        assert!(Lexicon::open(bytes, None).unwrap().is_empty());
     }
 
     #[test]

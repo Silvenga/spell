@@ -5,8 +5,8 @@ use spell_text::LookupKey;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct CorrectionSearch<'a> {
-    lexicon: &'a Lexicon<'a>,
-    index: &'a CorrectionIndex<'a>,
+    lexicon: &'a Lexicon,
+    index: &'a CorrectionIndex,
     query: &'a LookupKey,
     osa: OsaDistance,
     codes: PhoneticCodes,
@@ -14,8 +14,8 @@ pub struct CorrectionSearch<'a> {
 
 impl<'a> CorrectionSearch<'a> {
     pub fn rank(
-        lexicon: &'a Lexicon<'a>,
-        index: &'a CorrectionIndex<'a>,
+        lexicon: &'a Lexicon,
+        index: &'a CorrectionIndex,
         query: &'a Query<'_>,
     ) -> Vec<Candidate> {
         let query = query.active();

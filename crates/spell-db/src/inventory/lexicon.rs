@@ -1,33 +1,27 @@
 use crate::Sha256Digest;
 use crate::framing::LexiconFrame;
-use crate::inventory::{LexicalId, LexicalRange, LexiconError, LexiconSections};
+use crate::inventory::{LexicalId, LexicalRange, LexiconError};
 use crate::strings::StringTable;
 use spell_text::LookupKey;
 
 #[derive(Debug)]
-pub struct Lexicon<'a> {
-    frame: LexiconFrame<'a>,
-    words: StringTable<'a>,
-    counts: &'a [[u8; 4]],
+pub struct Lexicon {
+    frame: LexiconFrame,
 }
 
-impl<'a> Lexicon<'a> {
-    pub fn open(bytes: &'a [u8], expected: Option<Sha256Digest>) -> Result<Self, LexiconError> {
+impl Lexicon {
+    pub fn open(bytes: Vec<u8>, expected: Option<Sha256Digest>) -> Result<Self, LexiconError> {
         let frame = LexiconFrame::open(bytes, expected)?;
-        let sections = LexiconSections::read(frame.sections());
-        let words = StringTable::read(sections.words, sections.offsets)?;
-        let counts = sections.counts;
-        if counts.len() != words.len() {
+        let lexicon = Self { frame };
+        let words = lexicon.words();
+        words.validate()?;
+        if lexicon.len() != words.len() {
             return Err(LexiconError::CountMismatch {
                 words: words.len(),
-                counts: counts.len(),
+                counts: lexicon.len(),
             });
         }
-        Ok(Self {
-            frame,
-            words,
-            counts,
-        })
+        Ok(lexicon)
     }
 
     pub fn digest(&self) -> Sha256Digest {
@@ -35,7 +29,7 @@ impl<'a> Lexicon<'a> {
     }
 
     pub fn len(&self) -> usize {
-        self.words.len()
+        self.counts().len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -47,31 +41,50 @@ impl<'a> Lexicon<'a> {
     }
 
     pub fn id(&self, key: &LookupKey) -> Option<LexicalId> {
-        self.words.find(key).map(LexicalId::from_index)
+        self.words().find(key).map(LexicalId::from_index)
     }
 
-    pub fn word(&self, id: LexicalId) -> Option<&'a str> {
-        self.words.get(id.index())
+    pub fn word(&self, id: LexicalId) -> Option<&str> {
+        self.words().get(id.index())
     }
 
     pub fn frequency(&self, id: LexicalId) -> Option<u32> {
-        self.counts.get(id.index()).copied().map(u32::from_le_bytes)
+        self.counts()
+            .get(id.index())
+            .copied()
+            .map(u32::from_le_bytes)
     }
 
     pub fn prefix_range(&self, prefix: &LookupKey) -> LexicalRange {
-        LexicalRange::new(self.words.prefix_range(prefix))
+        LexicalRange::new(self.words().prefix_range(prefix))
     }
 
-    pub(crate) fn frame(&self) -> &LexiconFrame<'a> {
+    pub(crate) fn frame(&self) -> &LexiconFrame {
         &self.frame
     }
 
     #[cfg(feature = "writer")]
-    pub(crate) fn entries(&self) -> impl ExactSizeIterator<Item = (LexicalId, &'a str)> {
-        (0..self.len()).map(|index| {
-            let word = self.words.get(index).expect("position in this inventory");
+    pub(crate) fn entries(&self) -> impl ExactSizeIterator<Item = (LexicalId, &str)> {
+        let words = self.words();
+        (0..self.len()).map(move |index| {
+            let word = words.get(index).expect("position in this inventory");
             (LexicalId::from_index(index), word)
         })
+    }
+
+    fn words(&self) -> StringTable<'_> {
+        let sections = self.frame.sections();
+        StringTable::new(
+            sections.get(1).expect("validated inventory bytes"),
+            sections.records(2).expect("validated inventory offsets"),
+        )
+    }
+
+    fn counts(&self) -> &[[u8; 4]] {
+        self.frame
+            .sections()
+            .records(3)
+            .expect("validated unigram counts")
     }
 }
 
@@ -85,7 +98,7 @@ mod tests {
         let bytes = Fixtures::lexicon();
         let [first, second] = [0, 1].map(LexicalId::from_index);
 
-        let lexicon = Lexicon::open(&bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
+        let lexicon = Lexicon::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
 
         assert_eq!(lexicon.digest(), Fixtures::LEXICON_DIGEST);
         assert_eq!(lexicon.len(), 2);
@@ -104,7 +117,7 @@ mod tests {
         let known = LookupKey::new("a");
         let missing = LookupKey::new("dog");
 
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
 
         assert!(lexicon.contains(&known));
         assert_eq!(lexicon.frequency(lexicon.id(&known).unwrap()), Some(0));
@@ -115,7 +128,7 @@ mod tests {
     #[test]
     fn when_searching_by_prefix_then_ranges_should_yield_only_matching_ids() {
         let bytes = Fixtures::lexicon();
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
         let [first, second, end] = [0, 1, 2].map(LexicalId::from_index);
 
         let all = lexicon.prefix_range(&LookupKey::new(""));
@@ -132,7 +145,7 @@ mod tests {
     fn when_the_inventory_is_empty_then_all_ids_should_be_out_of_bounds() {
         let bytes = Fixtures::empty_lexicon();
 
-        let lexicon = Lexicon::open(&bytes, None).unwrap();
+        let lexicon = Lexicon::open(bytes, None).unwrap();
 
         assert!(lexicon.is_empty());
         assert_eq!(lexicon.word(LexicalId::from_index(0)), None);
@@ -147,7 +160,7 @@ mod tests {
         bytes[16..20].copy_from_slice(&132_u32.to_le_bytes());
         bytes[96..100].copy_from_slice(&1_u32.to_le_bytes());
 
-        let error = Lexicon::open(&bytes, None).unwrap_err();
+        let error = Lexicon::open(bytes, None).unwrap_err();
 
         assert_eq!(
             error,

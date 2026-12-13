@@ -29,8 +29,8 @@ fn main() -> Result<()> {
     let mut output = Output::new(args.output, &args.cache)?;
 
     let inventory = Lexicon::read(sources.inventory, sources.unigram_sentences)?.build()?;
-    let lexicon = spell_db::Lexicon::open(&inventory, None)?;
     output.stage("lexicon", &inventory)?;
+    let lexicon = spell_db::Lexicon::open(inventory, None)?;
 
     let corrections = Corrections::read(sources.spelling_pairs, &lexicon)?;
     output.stage("correction", &corrections.build(&lexicon)?)?;

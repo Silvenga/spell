@@ -55,23 +55,20 @@ mod tests {
 
     #[test]
     fn when_rebuilding_from_borrowed_sections_then_all_three_files_should_match_exactly() {
-        let lexicon = Fixtures::lexicon();
-        let correction = Fixtures::correction();
-        let completion = Fixtures::completion();
-        let frame = LexiconFrame::open(&lexicon, None).unwrap();
-        let correction_sections = frame.open_correction(&correction, None).unwrap();
-        let completion_sections = frame.open_completion(&completion, None).unwrap();
+        let frame = LexiconFrame::open(Fixtures::lexicon(), None).unwrap();
+        let correction_sections = frame.open_correction(Fixtures::correction(), None).unwrap();
+        let completion_sections = frame.open_completion(Fixtures::completion(), None).unwrap();
 
         let rebuilt = Writer::lexicon(&payloads(frame.sections(), 3)).unwrap();
-        let rebuilt_frame = LexiconFrame::open(&rebuilt, None).unwrap();
+        assert_eq!(rebuilt, Fixtures::lexicon());
+        let rebuilt_frame = LexiconFrame::open(rebuilt, None).unwrap();
         let rebuilt_correction =
             Writer::correction(&rebuilt_frame, &payloads(&correction_sections, 9)).unwrap();
         let rebuilt_completion =
             Writer::completion(&rebuilt_frame, &payloads(&completion_sections, 4)).unwrap();
 
-        assert_eq!(rebuilt, lexicon);
-        assert_eq!(rebuilt_correction, correction);
-        assert_eq!(rebuilt_completion, completion);
+        assert_eq!(rebuilt_correction, Fixtures::correction());
+        assert_eq!(rebuilt_completion, Fixtures::completion());
     }
 
     #[test]
@@ -85,14 +82,14 @@ mod tests {
 
         assert_eq!(bytes, Fixtures::lexicon());
         assert_eq!(rebuilt, bytes);
-        let lexicon = LexiconFrame::open(&bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
+        let lexicon = LexiconFrame::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
         assert_eq!(lexicon.sections().get(3), Some(counts.as_slice()));
     }
 
     #[test]
     fn when_writing_empty_postings_then_correction_rebuilds_should_match_the_reference_bytes() {
         let bytes = Fixtures::lexicon();
-        let lexicon = LexiconFrame::open(&bytes, None).unwrap();
+        let lexicon = LexiconFrame::open(bytes, None).unwrap();
         let absent_codes = [0; 16];
         let empty_offsets = 0_u32.to_le_bytes();
         let sections: &[&[u8]] = &[
@@ -113,7 +110,7 @@ mod tests {
         assert_eq!(correction, Fixtures::correction());
         assert_eq!(rebuilt, correction);
         let loaded = lexicon
-            .open_correction(&correction, Some(Fixtures::CORRECTION_DIGEST))
+            .open_correction(correction, Some(Fixtures::CORRECTION_DIGEST))
             .unwrap();
         assert_eq!(loaded.get(9), Some([].as_slice()));
     }
@@ -121,7 +118,7 @@ mod tests {
     #[test]
     fn when_writing_a_context_then_completion_rebuilds_should_match_the_reference_bytes() {
         let bytes = Fixtures::lexicon();
-        let lexicon = LexiconFrame::open(&bytes, None).unwrap();
+        let lexicon = LexiconFrame::open(bytes, None).unwrap();
         let offsets = little_endian(&[0, 2]);
         let context = little_endian(&[0, 1, 0]);
         let continuation = little_endian(&[1, 5]);
@@ -133,7 +130,7 @@ mod tests {
         assert_eq!(completion, Fixtures::completion());
         assert_eq!(rebuilt, completion);
         let loaded = lexicon
-            .open_completion(&completion, Some(Fixtures::COMPLETION_DIGEST))
+            .open_completion(completion, Some(Fixtures::COMPLETION_DIGEST))
             .unwrap();
         assert_eq!(loaded.get(4), Some(continuation.as_slice()));
     }
@@ -143,14 +140,14 @@ mod tests {
         let original = Fixtures::lexicon();
         let mut changed = original.clone();
         changed[132] = 8;
-        let lexicon = LexiconFrame::open(&changed, None).unwrap();
-        let old = LexiconFrame::open(&original, None).unwrap();
+        let lexicon = LexiconFrame::open(changed, None).unwrap();
+        let old = LexiconFrame::open(original, None).unwrap();
         let sections: &[&[u8]] = &[&[], &[0; 4], &[], &[]];
 
         let completion = Writer::completion(&lexicon, sections).unwrap();
 
-        assert!(lexicon.open_completion(&completion, None).is_ok());
-        assert!(old.open_completion(&completion, None).is_err());
+        assert!(lexicon.open_completion(completion.clone(), None).is_ok());
+        assert!(old.open_completion(completion, None).is_err());
     }
 
     #[test]
@@ -174,7 +171,7 @@ mod tests {
     #[test]
     fn when_a_section_ends_mid_record_then_the_writer_should_reject_it() {
         let bytes = Fixtures::lexicon();
-        let lexicon = LexiconFrame::open(&bytes, None).unwrap();
+        let lexicon = LexiconFrame::open(bytes, None).unwrap();
         let sections: &[&[u8]] = &[b"of", &[0; 8], &[0; 11], &[0; 8]];
 
         let result = Writer::completion(&lexicon, sections);
@@ -189,7 +186,7 @@ mod tests {
         );
     }
 
-    fn payloads<'a>(sections: &Sections<'a>, last_id: SectionId) -> Vec<&'a [u8]> {
+    fn payloads(sections: &Sections, last_id: SectionId) -> Vec<&[u8]> {
         (1..=last_id).map(|id| sections.get(id).unwrap()).collect()
     }
 

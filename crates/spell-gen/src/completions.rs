@@ -71,7 +71,7 @@ mod tests {
     fn when_phrases_overlap_then_counts_should_include_each_eligible_suffix() -> Result<()> {
         let inventory =
             lexicon::Lexicon::read(b"cat\nruns\nfast\n".as_slice(), io::empty())?.build()?;
-        let lexicon = Lexicon::open(&inventory, None)?;
+        let lexicon = Lexicon::open(inventory, None)?;
         let sentences = "1\tA cat runs fast\n2\tCat runs\n";
 
         let completions = Completions::read(sentences.as_bytes(), &lexicon)?;
@@ -97,13 +97,13 @@ mod tests {
     #[test]
     fn when_anchors_are_outside_inventory_then_counts_should_keep_them_as_context() -> Result<()> {
         let inventory = lexicon::Lexicon::read(b"flight\n".as_slice(), io::empty())?.build()?;
-        let lexicon = Lexicon::open(&inventory, None)?;
+        let lexicon = Lexicon::open(inventory, None)?;
         let sentences = "1\tTime of flight\n2\ttime OF FLIGHT\n3\tof flight\n";
         let [time, of, flight] = ["time", "of", "flight"].map(LookupKey::new);
         let target = lexicon.id(&flight).unwrap();
 
         let bytes = Completions::read(sentences.as_bytes(), &lexicon)?.build(&lexicon)?;
-        let index = CompletionIndex::open(&lexicon, &bytes, None)?;
+        let index = CompletionIndex::open(&lexicon, bytes, None)?;
 
         assert_eq!(index.bucket(None, &of).unwrap().count(target), Some(3));
         assert_eq!(
@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn when_phrases_break_then_counts_should_exclude_cross_boundary_words() -> Result<()> {
         let inventory = lexicon::Lexicon::read(b"flight\n".as_slice(), io::empty())?.build()?;
-        let lexicon = Lexicon::open(&inventory, None)?;
+        let lexicon = Lexicon::open(inventory, None)?;
         let sentences =
             "1\ttime of\n2\tflight\n3\ttime of, flight\n4\ttime of 2 flight\n5\ttime, of flight\n";
 

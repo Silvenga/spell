@@ -1,7 +1,7 @@
 use spell_text::LookupKey;
 use std::array;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Distances {
     pub full: usize,
     pub prefix: usize,

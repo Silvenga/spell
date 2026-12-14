@@ -2,7 +2,7 @@ use super::Distances;
 use spell_db::LexicalId;
 use std::cmp::Reverse;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Candidate {
     pub id: LexicalId,
     pub distances: Distances,

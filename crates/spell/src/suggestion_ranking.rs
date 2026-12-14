@@ -1,48 +1,77 @@
-use crate::completion::{Completer, Tier};
+use crate::completion::{self, Completer, Tier};
 use crate::corrections::{Candidate, CorrectionSearch};
 use spell_db::LexicalId;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
-use std::mem;
+
+pub enum Selection {
+    Exact(completion::Candidate),
+    Capped {
+        candidate: Candidate,
+        tier: Tier,
+        half_edits: i64,
+    },
+    Conventional(Candidate),
+}
+
+impl Selection {
+    pub fn id(&self) -> LexicalId {
+        match self {
+            Self::Exact(candidate) => candidate.id,
+            Self::Capped { candidate, .. } | Self::Conventional(candidate) => candidate.id,
+        }
+    }
+}
 
 pub struct SuggestionRanking {
-    conventional: Vec<LexicalId>,
-    capped: Vec<LexicalId>,
+    candidates: Vec<Candidate>,
+    conventional: usize,
+    capped: Vec<(Score, usize)>,
 }
 
 impl SuggestionRanking {
     pub fn new(search: &mut CorrectionSearch, completer: &Completer) -> Self {
         let mut candidates = search.rank();
-        let conventional = candidates.iter().map(|candidate| candidate.id).collect();
+        // Prefix-only candidates are appended after the conventional ranking.
+        let conventional = candidates.len();
         search.merge_prefixes(&mut candidates);
 
-        let mut scores: Vec<_> = candidates
-            .into_iter()
-            .filter(|candidate| candidate.distances.prefix != 0)
-            .map(|candidate| Score::new(&candidate, completer.tier(candidate.id)))
+        let mut capped: Vec<_> = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, candidate)| candidate.distances.prefix != 0)
+            .map(|(index, candidate)| (Score::new(candidate, completer.tier(candidate.id)), index))
             .collect();
-        scores.sort_unstable();
-        let capped = scores.into_iter().map(|score| score.id).collect();
+        capped.sort_unstable();
         Self {
+            candidates,
             conventional,
             capped,
         }
     }
 
-    pub fn refill(self, selected: &mut Vec<LexicalId>, limit: usize) {
-        let mut seen: BTreeSet<_> = selected.iter().copied().collect();
-        let mut next = self.capped.into_iter();
-        let mut other = self.conventional.into_iter();
+    pub fn refill(self, selected: &mut Vec<Selection>, limit: usize) {
+        let mut seen: BTreeSet<_> = selected.iter().map(Selection::id).collect();
+        let mut capped = self.capped.into_iter();
+        let mut conventional = self.candidates[..self.conventional].iter();
         while selected.len() < limit {
-            let Some(id) = next
-                .by_ref()
-                .chain(other.by_ref())
-                .find(|id| seen.insert(*id))
-            else {
+            let before = selected.len();
+            if let Some((score, index)) = capped.find(|(score, _)| seen.insert(score.id)) {
+                selected.push(Selection::Capped {
+                    candidate: self.candidates[index],
+                    tier: score.context.0,
+                    half_edits: score.half_edits,
+                });
+            }
+            if selected.len() == limit {
                 break;
-            };
-            selected.push(id);
-            mem::swap(&mut next, &mut other);
+            }
+            if let Some(candidate) = conventional.find(|candidate| seen.insert(candidate.id)) {
+                selected.push(Selection::Conventional(*candidate));
+            }
+            if selected.len() == before {
+                break;
+            }
         }
     }
 }
@@ -103,8 +132,19 @@ mod tests {
 
         let ranking = SuggestionRanking::new(&mut search, &completer);
 
-        assert_eq!(ranking.conventional, [flight, flix, fix]);
-        assert_eq!(ranking.capped, [flight, fix, flights]);
+        assert!(
+            ranking.candidates[..ranking.conventional]
+                .iter()
+                .map(|c| c.id)
+                .eq([flight, flix, fix])
+        );
+        assert!(
+            ranking
+                .capped
+                .iter()
+                .map(|(score, _)| score.id)
+                .eq([flight, fix, flights])
+        );
     }
 
     #[test]
@@ -128,8 +168,19 @@ mod tests {
             let ranking = SuggestionRanking::new(&mut search, &completer);
 
             assert_eq!(completer.tier(mystery), Tier::OneWord(5));
-            assert_eq!(ranking.conventional, [history, mystery]);
-            assert_eq!(ranking.capped, expected);
+            assert!(
+                ranking.candidates[..ranking.conventional]
+                    .iter()
+                    .map(|c| c.id)
+                    .eq([history, mystery])
+            );
+            assert!(
+                ranking
+                    .capped
+                    .iter()
+                    .map(|(score, _)| score.id)
+                    .eq(expected)
+            );
         }
     }
 
@@ -164,24 +215,36 @@ mod tests {
 
         let ranking = SuggestionRanking::new(&mut search, &completer);
 
-        let words = ranking.capped.iter().map(|&id| lexicon.word(id).unwrap());
+        let words = ranking
+            .capped
+            .iter()
+            .map(|(score, _)| lexicon.word(score.id).unwrap());
         assert!(words.eq(["bat", "cat", "rat", "fat", "mat"]));
     }
 
     #[test]
     fn when_rankings_overlap_then_duplicates_should_not_consume_a_turn() {
-        let (lexicon, _) =
+        let (lexicon, index) =
             Fixture::new([("a", 1), ("b", 1), ("c", 1), ("d", 1), ("e", 1)], []).open();
         let [a, b, c, d, e] =
             ["a", "b", "c", "d", "e"].map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
-        let mut selected = vec![a];
+        let query = Query::parse("x").unwrap();
+        let candidates = CorrectionSearch::new(&lexicon, &index, &query).rank();
+        let mut selected = vec![Selection::Exact(completion::Candidate {
+            id: a,
+            tier: Tier::Global,
+            frequency: 1,
+        })];
         let ranking = SuggestionRanking {
-            capped: vec![b, d],
-            conventional: vec![a, b, c, d, e],
+            capped: [1, 3]
+                .map(|i| (Score::new(&candidates[i], Tier::Global), i))
+                .into(),
+            conventional: candidates.len(),
+            candidates,
         };
 
         ranking.refill(&mut selected, 10);
 
-        assert_eq!(selected, [a, b, c, d, e]);
+        assert!(selected.iter().map(Selection::id).eq([a, b, c, d, e]));
     }
 }

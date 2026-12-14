@@ -1,20 +1,21 @@
 use crate::Spelling;
 use crate::query::Query;
-use spell_db::{LexicalId, Lexicon};
+use crate::suggestion_ranking::Selection;
+use spell_db::Lexicon;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SuggestionResult {
+pub struct SuggestionResult<T = String> {
     spelling: Spelling,
-    suggestions: Vec<String>,
+    suggestions: Vec<T>,
 }
 
-impl SuggestionResult {
+impl<T> SuggestionResult<T> {
     pub fn spelling(&self) -> Spelling {
         self.spelling
     }
 
     /// Ranked replacements for the entire input, including the original preceding text.
-    pub fn suggestions(&self) -> &[String] {
+    pub fn suggestions(&self) -> &[T] {
         &self.suggestions
     }
 
@@ -28,7 +29,8 @@ impl SuggestionResult {
     pub(crate) fn from_query(
         query: &Query,
         lexicon: &Lexicon,
-        selected: impl IntoIterator<Item = LexicalId>,
+        selected: impl IntoIterator<Item = Selection>,
+        render: impl Fn(String, Selection, &Query) -> T,
     ) -> Self {
         let spelling = if query.active().as_str().is_empty() {
             Spelling::NoWord
@@ -42,8 +44,10 @@ impl SuggestionResult {
         let capitalize = query.original().starts_with(char::is_uppercase);
         let suggestions = selected
             .into_iter()
-            .map(|id| {
-                let word = lexicon.word(id).expect("selected ID from the same lexicon");
+            .map(|selection| {
+                let word = lexicon
+                    .word(selection.id())
+                    .expect("selected ID from the same lexicon");
                 let mut suggestion = String::with_capacity(preceding.len() + word.len());
                 suggestion.push_str(preceding);
                 let mut chars = word.chars();
@@ -51,7 +55,7 @@ impl SuggestionResult {
                     suggestion.extend(first.to_uppercase());
                 }
                 suggestion.push_str(chars.as_str());
-                suggestion
+                render(suggestion, selection, query)
             })
             .collect();
 
@@ -65,7 +69,8 @@ impl SuggestionResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spell_db::LexiconBuilder;
+    use crate::completion::{Candidate, Tier};
+    use spell_db::{LexicalId, LexiconBuilder};
     use spell_text::LookupKey;
 
     #[test]
@@ -79,7 +84,7 @@ mod tests {
         ] {
             let query = Query::parse(input).unwrap();
 
-            let result = SuggestionResult::from_query(&query, &lexicon, []);
+            let result = replacements(&query, &lexicon, []);
 
             assert_eq!(result.spelling(), expected);
             assert!(result.suggestions().is_empty());
@@ -101,7 +106,7 @@ mod tests {
         ] {
             let query = Query::parse(input).unwrap();
 
-            let result = SuggestionResult::from_query(&query, &lexicon, selected);
+            let result = replacements(&query, &lexicon, selected);
 
             assert_eq!(result.spelling(), Spelling::Unknown);
             assert_eq!(result.suggestions(), expected);
@@ -115,9 +120,24 @@ mod tests {
         let lexicon = Lexicon::open(bytes, None).unwrap();
         let query = Query::parse("Time of \t").unwrap();
 
-        let result = SuggestionResult::from_query(&query, &lexicon, [lexicon.id(&flight).unwrap()]);
+        let result = replacements(&query, &lexicon, [lexicon.id(&flight).unwrap()]);
 
         assert_eq!(result.spelling(), Spelling::NoWord);
         assert_eq!(result.suggestions(), ["Time of \tflight"]);
+    }
+
+    fn replacements(
+        query: &Query,
+        lexicon: &Lexicon,
+        ids: impl IntoIterator<Item = LexicalId>,
+    ) -> SuggestionResult {
+        let selected = ids.into_iter().map(|id| {
+            Selection::Exact(Candidate {
+                id,
+                tier: Tier::Global,
+                frequency: lexicon.frequency(id).unwrap(),
+            })
+        });
+        SuggestionResult::from_query(query, lexicon, selected, |text, _, _| text)
     }
 }

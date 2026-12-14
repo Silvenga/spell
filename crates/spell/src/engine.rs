@@ -1,9 +1,9 @@
 use crate::completion::Completer;
 use crate::corrections::CorrectionSearch;
 use crate::query::Query;
-use crate::suggestion_ranking::SuggestionRanking;
-use crate::{BuildError, SuggestionResult};
-use spell_db::{CompletionIndex, CorrectionIndex, LexicalId, Lexicon};
+use crate::suggestion_ranking::{Selection, SuggestionRanking};
+use crate::{BuildError, ExplainedSuggestion, SuggestionResult};
+use spell_db::{CompletionIndex, CorrectionIndex, Lexicon};
 
 pub struct Engine {
     lexicon: Lexicon,
@@ -43,14 +43,30 @@ impl Engine {
     /// word changes. After trailing whitespace, suggestions append a new word.
     /// A zero limit checks spelling without ranking suggestions.
     pub fn suggest(&self, input: &str, limit: usize) -> SuggestionResult {
+        self.evaluate(input, limit, |text, _selection, _query| text)
+    }
+
+    /// Suggests the same replacements as `suggest`, with ranking evidence for each.
+    pub fn explain(&self, input: &str, limit: usize) -> SuggestionResult<ExplainedSuggestion> {
+        self.evaluate(input, limit, |text, selection, query| {
+            ExplainedSuggestion::new(text, selection, query.anchor())
+        })
+    }
+
+    fn evaluate<T>(
+        &self,
+        input: &str,
+        limit: usize,
+        render: impl Fn(String, Selection, &Query) -> T,
+    ) -> SuggestionResult<T> {
         let Some(query) = Query::parse(input) else {
             return SuggestionResult::no_query();
         };
         let selected = self.rank(&query, limit);
-        SuggestionResult::from_query(&query, &self.lexicon, selected)
+        SuggestionResult::from_query(&query, &self.lexicon, selected, render)
     }
 
-    fn rank(&self, query: &Query, limit: usize) -> Vec<LexicalId> {
+    fn rank(&self, query: &Query, limit: usize) -> Vec<Selection> {
         if limit == 0 {
             return Vec::new();
         }
@@ -59,7 +75,7 @@ impl Engine {
         let mut selected: Vec<_> = completer
             .complete(limit)
             .into_iter()
-            .map(|candidate| candidate.id)
+            .map(Selection::Exact)
             .collect();
         if selected.len() < limit && !query.active().as_str().is_empty() {
             let mut search = CorrectionSearch::new(&self.lexicon, &self.correction, query);
@@ -161,6 +177,54 @@ mod tests {
                 "limit {limit}"
             );
         }
+    }
+
+    #[test]
+    fn when_rankings_overlap_then_explanations_should_follow_the_selected_results() {
+        let [flix, flight, fix] = ["flix", "flight", "fix"].map(LookupKey::new);
+        let bytes = LexiconBuilder::build([(&flix, 1), (&flight, 2), (&fix, 3)]).unwrap();
+        let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
+        let correction = CorrectionBuilder::build(&lexicon, [(&flix, &flight)]).unwrap();
+        let triple = ["time", "of", "flight"].map(LookupKey::new);
+        let completion = CompletionBuilder::build(&lexicon, [], [(&triple, 4)]).unwrap();
+        let engine = Engine::new(bytes, correction, completion).unwrap();
+        let input = "Time of Flix";
+
+        for limit in [0, 1, 2, 3, 10] {
+            let plain = engine.suggest(input, limit);
+            let explained = engine.explain(input, limit);
+
+            assert_eq!(explained.spelling(), plain.spelling());
+            let texts: Vec<_> = explained
+                .suggestions()
+                .iter()
+                .map(ExplainedSuggestion::text)
+                .collect();
+            assert_eq!(texts, plain.suggestions());
+        }
+
+        let result = engine.explain(input, 3);
+        let [exact, fuzzy, conventional] = result.suggestions() else {
+            panic!("expected three unique results");
+        };
+        assert_eq!(exact.metadata()[0], ("Ranking", "Exact prefix".into()));
+        assert_eq!(fuzzy.text(), "Time of Flight");
+        assert_eq!(
+            fuzzy.metadata()[0],
+            ("Ranking", "Context-aware fuzzy".into())
+        );
+        assert!(
+            fuzzy
+                .metadata()
+                .contains(&("Mapped misspelling", "true".into()))
+        );
+        assert!(fuzzy.metadata().contains(&("Context", "time of".into())));
+        assert!(fuzzy.metadata().contains(&("Context count", "4".into())));
+        assert_eq!(conventional.text(), "Time of Fix");
+        assert_eq!(
+            conventional.metadata()[0],
+            ("Ranking", "Conventional correction".into())
+        );
     }
 
     #[test]

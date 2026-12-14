@@ -552,6 +552,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "spell-eval"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "assert_fs",
+ "clap",
+ "spell",
+]
+
+[[package]]
 name = "spell-gen"
 version = "0.1.0"
 dependencies = [

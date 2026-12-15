@@ -1,0 +1,24 @@
+{
+  "name": "spell",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:indexes": "cargo run --release --locked -p spell-gen -- --cache .cache/spell-gen --output web/public/indexes/en",
+    "dev": "pnpm --dir web dev",
+    "build": "pnpm --dir web build",
+    "preview": "pnpm --dir web preview",
+    "typecheck": "pnpm --dir web typecheck",
+    "test": "pnpm --dir web test",
+    "lint": "oxlint web *.config.ts",
+    "fmt": "oxfmt web *.config.ts package.json pnpm-workspace.yaml",
+    "fmt:check": "pnpm fmt --check"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0"
+  },
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

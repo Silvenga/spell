@@ -8,3 +8,6 @@
 /target/
 /.cache/spell-gen/
 /web/wasm/
+/web/public/indexes/en/
+/web/dist/
+node_modules/

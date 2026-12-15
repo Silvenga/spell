@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Spell</title>
+    <script>
+      try {
+        const appearance = localStorage.getItem("appearance");
+        if (appearance === "light" || appearance === "dark") {
+          document.documentElement.dataset.appearance = appearance;
+        }
+      } catch {
+        // Assume storage is blocked, fallback to system preference.
+      }
+    </script>
+    <link rel="icon" href="/src/spell.svg" />
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <div id="root"></div>

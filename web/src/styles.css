@@ -1,1 +1,67 @@
 @import "tailwindcss" source(".");
+@import "@fontsource-variable/dm-sans";
+
+@custom-variant mobile (@media (width <= 40rem));
+@custom-variant dark {
+  :root[data-appearance="dark"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-appearance="light"]) & {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --font-sans: "DM Sans Variable", sans-serif;
+  --color-page: light-dark(#f5f6fd, #10111a);
+  --color-paper: light-dark(#ffffff, #1c1e2c);
+  --color-ink: light-dark(#1e2139, #f5f6ff);
+  --color-muted: light-dark(#606782, #b0b6ce);
+  --color-accent: light-dark(#5145d9, #b3a9ff);
+  --color-tint: light-dark(#edf0ff, #323255);
+  --color-line: light-dark(#dce0ef, #383b50);
+  --color-glow: light-dark(#e6e7ff, #222444);
+  --color-ghost: color-mix(in srgb, var(--color-accent) 58%, var(--color-muted));
+  --shadow-surface: 0 20px 60px -24px #27276230, 0 4px 12px -5px #27276212;
+  --default-transition-duration: 110ms;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    color: var(--color-ink);
+    background: radial-gradient(ellipse at 50% 0%, var(--color-glow), transparent 67%)
+      var(--color-page);
+    min-height: 100%;
+  }
+
+  :root[data-appearance="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .icon-button {
+    @apply text-muted hover:bg-tint hover:text-accent grid size-11 place-items-center rounded-full motion-safe:transition-colors;
+  }
+
+  kbd {
+    @apply border-line bg-paper grid size-6 place-items-center rounded-md border;
+  }
+}

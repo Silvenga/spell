@@ -1,3 +1,4 @@
+use crate::Edit;
 use crate::anchor::Anchor;
 use spell_text::{LookupKey, Token, Tokenizer};
 use std::ops::Range;
@@ -65,18 +66,8 @@ impl<'a> Query<'a> {
         &self.anchor
     }
 
-    pub fn original(&self) -> &'a str {
-        &self.input[self.replacement()]
-    }
-
-    pub fn preceding_text(&self) -> &'a str {
-        &self.input[..self.replacement.start]
-    }
-
-    /// Zero-based, half-open UTF-8 byte range in the original input. An empty
-    /// range inserts the next word after all trailing whitespace.
-    pub fn replacement(&self) -> Range<usize> {
-        self.replacement.clone()
+    pub fn edit(&self) -> Edit {
+        Edit::new(self.input, self.replacement.start)
     }
 }
 
@@ -98,10 +89,10 @@ mod tests {
 
         let query = Query::parse(input).unwrap();
 
-        assert_eq!(query.original(), input);
+        assert_eq!(query.edit().original_word(), input);
         assert_eq!(query.active().as_str(), "syncorized");
         assert_eq!(query.anchor(), &Anchor::None);
-        assert_eq!(query.replacement(), 0..10);
+        assert_eq!(query.replacement, 0..10);
     }
 
     #[test]
@@ -119,7 +110,7 @@ mod tests {
                 replacement: 8..9,
             }
         );
-        input.replace_range(query.replacement(), "flight");
+        input.replace_range(query.replacement, "flight");
         assert_eq!(input, "time of flight");
     }
 
@@ -183,7 +174,7 @@ mod tests {
                 replacement: input.len()..input.len(),
             }
         );
-        input.replace_range(query.replacement(), "flight");
+        input.replace_range(query.replacement, "flight");
         assert_eq!(input, "the time of \t\u{a0}flight");
     }
 
@@ -194,10 +185,10 @@ mod tests {
 
             let query = Query::parse(&input).unwrap();
 
-            assert_eq!(query.original(), word);
+            assert_eq!(query.edit().original_word(), word);
             assert_eq!(query.active().as_str(), "don'");
             assert_eq!(query.anchor(), &Anchor::One(LookupKey::new("please")));
-            input.replace_range(query.replacement(), "Don’t");
+            input.replace_range(query.replacement, "Don’t");
             assert_eq!(input, "Please Don’t");
         }
     }
@@ -209,9 +200,9 @@ mod tests {
         let query = Query::parse(&input).unwrap();
 
         assert_eq!(query.active().as_str(), "resume");
-        assert_eq!(query.original(), "Re\u{301}sume\u{301}");
-        assert_eq!(query.replacement(), 13..23);
-        input.replace_range(query.replacement(), "review");
+        assert_eq!(query.edit().original_word(), "Re\u{301}sume\u{301}");
+        assert_eq!(query.replacement, 13..23);
+        input.replace_range(query.replacement, "review");
         assert_eq!(input, "한 Résumé review");
     }
 }

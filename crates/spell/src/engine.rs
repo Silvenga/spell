@@ -2,7 +2,7 @@ use crate::completion::Completer;
 use crate::corrections::CorrectionSearch;
 use crate::query::Query;
 use crate::suggestion_ranking::{Selection, SuggestionRanking};
-use crate::{BuildError, ExplainedSuggestion, SuggestionResult};
+use crate::{BuildError, ExplainedSuggestion, Suggestion, SuggestionResult};
 use spell_db::{CompletionIndex, CorrectionIndex, Lexicon};
 
 pub struct Engine {
@@ -43,13 +43,13 @@ impl Engine {
     /// word changes. After trailing whitespace, suggestions append a new word.
     /// A zero limit checks spelling without ranking suggestions.
     pub fn suggest(&self, input: &str, limit: usize) -> SuggestionResult {
-        self.evaluate(input, limit, |text, _selection, _query| text)
+        self.evaluate(input, limit, |suggestion, _, _| suggestion)
     }
 
     /// Suggests the same replacements as `suggest`, with ranking evidence for each.
     pub fn explain(&self, input: &str, limit: usize) -> SuggestionResult<ExplainedSuggestion> {
-        self.evaluate(input, limit, |text, selection, query| {
-            ExplainedSuggestion::new(text, selection, query.anchor())
+        self.evaluate(input, limit, |suggestion, selection, query| {
+            ExplainedSuggestion::new(suggestion, selection, query.anchor())
         })
     }
 
@@ -57,7 +57,7 @@ impl Engine {
         &self,
         input: &str,
         limit: usize,
-        render: impl Fn(String, Selection, &Query) -> T,
+        render: impl Fn(Suggestion, Selection, &Query) -> T,
     ) -> SuggestionResult<T> {
         let Some(query) = Query::parse(input) else {
             return SuggestionResult::no_query();
@@ -172,7 +172,11 @@ mod tests {
 
             assert_eq!(result.spelling(), Spelling::Known);
             assert_eq!(
-                result.suggestions(),
+                result
+                    .suggestions()
+                    .iter()
+                    .map(Suggestion::text)
+                    .collect::<Vec<_>>(),
                 &expected[..limit.min(expected.len())],
                 "limit {limit}"
             );
@@ -195,12 +199,13 @@ mod tests {
             let explained = engine.explain(input, limit);
 
             assert_eq!(explained.spelling(), plain.spelling());
-            let texts: Vec<_> = explained
-                .suggestions()
-                .iter()
-                .map(ExplainedSuggestion::text)
-                .collect();
-            assert_eq!(texts, plain.suggestions());
+            assert_eq!(explained.edit(), plain.edit());
+            assert_eq!(plain.edit().unwrap().original_word(), "Flix");
+            assert_eq!(explained.suggestions().len(), plain.suggestions().len());
+            for (detail, suggestion) in explained.suggestions().iter().zip(plain.suggestions()) {
+                assert_eq!(detail.text(), suggestion.text());
+                assert_eq!(detail.word(), suggestion.word());
+            }
         }
 
         let result = engine.explain(input, 3);
@@ -209,6 +214,7 @@ mod tests {
         };
         assert_eq!(exact.metadata()[0], ("Ranking", "Exact prefix".into()));
         assert_eq!(fuzzy.text(), "Time of Flight");
+        assert_eq!(fuzzy.word(), "Flight");
         assert_eq!(
             fuzzy.metadata()[0],
             ("Ranking", "Context-aware fuzzy".into())
@@ -244,7 +250,9 @@ mod tests {
             let result = engine.suggest(input, 1);
 
             assert_eq!(result.spelling(), Spelling::NoWord);
-            assert_eq!(result.suggestions(), expected, "{input:?}");
+            assert_eq!(result.edit().is_some(), input == "Time of ");
+            let texts: Vec<_> = result.suggestions().iter().map(Suggestion::text).collect();
+            assert_eq!(texts, expected, "{input:?}");
         }
     }
 
@@ -265,8 +273,17 @@ mod tests {
         let repeated = engine.suggest("Café,  MURDER\tMistory", 1);
 
         assert_eq!(contextual.spelling(), Spelling::Unknown);
-        assert_eq!(contextual.suggestions(), ["Café,  MURDER\tMystery"]);
-        assert_eq!(bare.suggestions(), ["history", "mystery"]);
+        let edit = contextual.edit().unwrap();
+        assert_eq!(edit.input(), "Café,  MURDER\tMistory");
+        assert_eq!(edit.preceding_text(), "Café,  MURDER\t");
+        assert_eq!(edit.original_word(), "Mistory");
+        let [suggestion] = contextual.suggestions() else {
+            panic!("expected one suggestion")
+        };
+        assert_eq!(suggestion.text(), "Café,  MURDER\tMystery");
+        assert_eq!(suggestion.word(), "Mystery");
+        let words: Vec<_> = bare.suggestions().iter().map(Suggestion::word).collect();
+        assert_eq!(words, ["history", "mystery"]);
         assert_eq!(repeated, contextual);
     }
 }

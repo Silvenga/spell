@@ -1,0 +1,25 @@
+[tasks.wasm]
+description = "Generate web/wasm bindings. Use cargo make --profile release wasm for production."
+workspace = false
+script_runner = "@duckscript"
+script = '''
+package = exec cargo pkgid --locked -p wasm-bindgen
+assert_eq ${package.code} 0 "${package.stderr}"
+parts = split ${package.stdout} @
+version = array_pop ${parts}
+version = trim ${version}
+
+install = set "Run: cargo install wasm-bindgen-cli --locked --version ${version}"
+binary = which wasm-bindgen
+assert "${binary}" "${install}"
+cli = exec wasm-bindgen --version
+installed = trim ${cli.stdout}
+assert_eq "${installed}" "wasm-bindgen ${version}" "${install}"
+
+target = set wasm32-unknown-unknown
+profile = set ${CARGO_MAKE_CARGO_PROFILE}
+directory = replace ${profile} dev debug
+
+exec --fail-on-error cargo build --locked -p spell-wasm --target ${target} --profile ${profile}
+exec --fail-on-error wasm-bindgen --target web --out-dir web/wasm "${CARGO_MAKE_CRATE_TARGET_DIRECTORY}/${target}/${directory}/spell_wasm.wasm"
+'''

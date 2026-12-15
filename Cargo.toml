@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/spell", "crates/spell-db", "crates/spell-eval", "crates/spell-gen", "crates/spell-text"]
+members = ["crates/spell", "crates/spell-db", "crates/spell-eval", "crates/spell-gen", "crates/spell-text", "crates/spell-wasm"]
 resolver = "3"
 
 [workspace.package]
@@ -40,10 +40,13 @@ anyhow = "1.0.105"
 assert_fs = "1.1.4"
 clap = { version = "4.6.10", features = ["derive"] }
 rphonetic = "4.0.3"
+serde = { version = "1.0.230", features = ["derive"] }
 sha2 = { version = "0.11.3", default-features = false }
 spell = { path = "crates/spell", version = "0.1.0" }
 spell-db = { path = "crates/spell-db", version = "0.1.0" }
 spell-text = { path = "crates/spell-text", version = "0.1.0" }
 thiserror = "2.0.21"
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 unicode-normalization = "0.1.26"
 unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+wasm-bindgen = "0.2.130"

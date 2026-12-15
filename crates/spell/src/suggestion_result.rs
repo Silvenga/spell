@@ -1,17 +1,23 @@
-use crate::Spelling;
 use crate::query::Query;
 use crate::suggestion_ranking::Selection;
+use crate::{Edit, Spelling, Suggestion};
 use spell_db::Lexicon;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SuggestionResult<T = String> {
+pub struct SuggestionResult<T = Suggestion> {
     spelling: Spelling,
+    edit: Option<Edit>,
     suggestions: Vec<T>,
 }
 
 impl<T> SuggestionResult<T> {
     pub fn spelling(&self) -> Spelling {
         self.spelling
+    }
+
+    /// Present for a valid query, even when no suggestions were requested or found.
+    pub fn edit(&self) -> Option<&Edit> {
+        self.edit.as_ref()
     }
 
     /// Ranked replacements for the entire input, including the original preceding text.
@@ -22,6 +28,7 @@ impl<T> SuggestionResult<T> {
     pub(crate) fn no_query() -> Self {
         Self {
             spelling: Spelling::NoWord,
+            edit: None,
             suggestions: Vec::new(),
         }
     }
@@ -30,7 +37,7 @@ impl<T> SuggestionResult<T> {
         query: &Query,
         lexicon: &Lexicon,
         selected: impl IntoIterator<Item = Selection>,
-        render: impl Fn(String, Selection, &Query) -> T,
+        render: impl Fn(Suggestion, Selection, &Query) -> T,
     ) -> Self {
         let spelling = if query.active().as_str().is_empty() {
             Spelling::NoWord
@@ -40,27 +47,20 @@ impl<T> SuggestionResult<T> {
             Spelling::Unknown
         };
 
-        let preceding = query.preceding_text();
-        let capitalize = query.original().starts_with(char::is_uppercase);
+        let edit = query.edit();
         let suggestions = selected
             .into_iter()
             .map(|selection| {
                 let word = lexicon
                     .word(selection.id())
                     .expect("selected ID from the same lexicon");
-                let mut suggestion = String::with_capacity(preceding.len() + word.len());
-                suggestion.push_str(preceding);
-                let mut chars = word.chars();
-                if capitalize && let Some(first) = chars.next() {
-                    suggestion.extend(first.to_uppercase());
-                }
-                suggestion.push_str(chars.as_str());
-                render(suggestion, selection, query)
+                render(Suggestion::new(&edit, word), selection, query)
             })
             .collect();
 
         Self {
             spelling,
+            edit: Some(edit),
             suggestions,
         }
     }
@@ -87,6 +87,7 @@ mod tests {
             let result = replacements(&query, &lexicon, []);
 
             assert_eq!(result.spelling(), expected);
+            assert_eq!(result.edit().unwrap().input(), input);
             assert!(result.suggestions().is_empty());
         }
     }
@@ -109,7 +110,13 @@ mod tests {
             let result = replacements(&query, &lexicon, selected);
 
             assert_eq!(result.spelling(), Spelling::Unknown);
-            assert_eq!(result.suggestions(), expected);
+            assert!(
+                result
+                    .suggestions()
+                    .iter()
+                    .map(Suggestion::text)
+                    .eq(expected)
+            );
         }
     }
 
@@ -123,7 +130,14 @@ mod tests {
         let result = replacements(&query, &lexicon, [lexicon.id(&flight).unwrap()]);
 
         assert_eq!(result.spelling(), Spelling::NoWord);
-        assert_eq!(result.suggestions(), ["Time of \tflight"]);
+        let edit = result.edit().unwrap();
+        assert_eq!(edit.preceding_text(), "Time of \t");
+        assert_eq!(edit.original_word(), "");
+        let [suggestion] = result.suggestions() else {
+            panic!("expected one suggestion")
+        };
+        assert_eq!(suggestion.text(), "Time of \tflight");
+        assert_eq!(suggestion.word(), "flight");
     }
 
     fn replacements(
@@ -138,6 +152,6 @@ mod tests {
                 frequency: lexicon.frequency(id).unwrap(),
             })
         });
-        SuggestionResult::from_query(query, lexicon, selected, |text, _, _| text)
+        SuggestionResult::from_query(query, lexicon, selected, |suggestion, _, _| suggestion)
     }
 }

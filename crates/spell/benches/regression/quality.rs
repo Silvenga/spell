@@ -1,4 +1,4 @@
-use spell::{Engine, Spelling};
+use spell::{Engine, Spelling, Suggestion};
 use spell_text::Tokenizer;
 use std::io::{self, Write};
 
@@ -29,7 +29,7 @@ impl Quality {
         );
         let rank = suggestions
             .iter()
-            .position(|s| s == expected)
+            .position(|s| s.text() == expected)
             .map(|i| i + 1);
         self.total += 1;
         if let Some(rank) = rank {
@@ -53,6 +53,9 @@ impl Quality {
                 "{input} -> {expected}: {rank}/{} {:?}",
                 suggestions.len(),
                 five.suggestions()
+                    .iter()
+                    .map(Suggestion::text)
+                    .collect::<Vec<_>>()
             )?;
         }
         Ok(())

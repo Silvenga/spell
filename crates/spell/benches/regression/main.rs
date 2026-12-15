@@ -29,10 +29,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         };
         for &(label, input, expected, rank) in Fixture::CASES {
             let all = engine.suggest(input, usize::MAX);
-            let actual = all.suggestions().iter().position(|s| s == expected);
+            let actual = all.suggestions().iter().position(|s| s.text() == expected);
             assert_eq!(actual.map(|i| i + 1), rank, "{input} -> {expected}");
             let five = engine.suggest(input, 5);
-            let bounded = five.suggestions().iter().position(|s| s == expected);
+            let bounded = five.suggestions().iter().position(|s| s.text() == expected);
             assert_eq!(bounded, actual.filter(|i| *i < 5), "{input} -> {expected}");
             workloads.entry(label).or_default().push((input, expected));
         }

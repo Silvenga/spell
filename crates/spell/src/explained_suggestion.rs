@@ -1,3 +1,4 @@
+use crate::Suggestion;
 use crate::anchor::Anchor;
 use crate::completion::Tier;
 use crate::corrections::Candidate;
@@ -5,14 +6,18 @@ use crate::suggestion_ranking::Selection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplainedSuggestion {
-    text: String,
+    suggestion: Suggestion,
     metadata: Vec<(&'static str, String)>,
 }
 
 impl ExplainedSuggestion {
     /// The same full replacement returned by `Engine::suggest`.
     pub fn text(&self) -> &str {
-        &self.text
+        self.suggestion.text()
+    }
+
+    pub fn word(&self) -> &str {
+        self.suggestion.word()
     }
 
     /// Ordered display labels and values for the ranking that selected this result.
@@ -21,9 +26,9 @@ impl ExplainedSuggestion {
         &self.metadata
     }
 
-    pub(crate) fn new(text: String, selection: Selection, anchor: &Anchor) -> Self {
+    pub(crate) fn new(suggestion: Suggestion, selection: Selection, anchor: &Anchor) -> Self {
         let mut explanation = Self {
-            text,
+            suggestion,
             metadata: Vec::new(),
         };
         match selection {

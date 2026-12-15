@@ -1,0 +1,17 @@
+**
+!Cargo.toml
+!Cargo.lock
+!Makefile.toml
+!crates/
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!*.config.ts
+!web/
+!Caddyfile
+
+**/node_modules
+web/.env*
+web/dist
+web/wasm
+web/public/indexes/en

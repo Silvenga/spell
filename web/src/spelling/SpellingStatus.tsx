@@ -1,31 +1,34 @@
-export type Feedback = "empty" | "loading" | "no-results" | "error" | "copied" | "copy-failed";
+import type { SpellSnapshot } from "../features/spell/spell-protocol";
 
 type SpellingStatusProps = {
-  feedback: Feedback | undefined;
-  word: string | undefined;
-  onRetry: () => void;
+  snapshot: SpellSnapshot;
+  isEmpty: boolean;
+  copyFeedback: string;
 };
 
-export function SpellingStatus({ feedback, word, onRetry }: SpellingStatusProps) {
+export function SpellingStatus({ snapshot, isEmpty, copyFeedback }: SpellingStatusProps) {
+  const count = snapshot.status === "ready" ? snapshot.result?.suggestions.length : undefined;
   return (
-    <output className="text-muted flex min-h-[2.6rem] items-center justify-center gap-2 text-center text-sm">
-      {feedback === "empty" && 'Try "recieve" or "time of fligt"'}
-      {feedback === "loading" && "Loading dictionary..."}
-      {feedback === "no-results" && "No suggestions found"}
-      {feedback === "error" && (
+    <output className="text-muted flex min-h-[2.6rem] items-center justify-center gap-2 text-center text-sm wrap-anywhere">
+      {snapshot.status === "ready" && isEmpty && 'Try "recieve" or "time of fligt"'}
+      {snapshot.status === "ready" && copyFeedback}
+      {snapshot.status === "loading" && "Loading dictionary..."}
+      {!isEmpty && !copyFeedback && count === 0 && "No suggestions found"}
+      {!copyFeedback && count != null && count > 0 && (
+        <span className="sr-only">{count === 1 ? "1 suggestion" : `${count} suggestions`}</span>
+      )}
+      {snapshot.status === "error" && (
         <>
           Couldn't load the dictionary.
           <button
             type="button"
             className="text-accent min-h-[2.6rem] px-1 font-semibold underline underline-offset-2"
-            onClick={onRetry}
+            onClick={() => window.location.reload()}
           >
             Retry
           </button>
         </>
       )}
-      {feedback === "copied" && `Copied "${word}"`}
-      {feedback === "copy-failed" && "Couldn't copy. Copy the word manually."}
     </output>
   );
 }

@@ -1,28 +1,87 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { Suggestion } from "../../wasm/spell_wasm.js";
+import type { SpellClient } from "../features/spell/spell-client";
+import { useSpell } from "../features/spell/useSpell";
 import { SpellingInput } from "./SpellingInput";
+import { SpellingStatus } from "./SpellingStatus";
 import { SuggestionItem } from "./SuggestionItem";
-import type { Edit, Suggestion } from "./types";
 
-type SpellingSurfaceProps = {
-  value: string;
-  onValueChange: (value: string) => void;
-  edit: Edit | null;
-  suggestions: Suggestion[];
-  focus: boolean;
-  highlight: boolean;
-};
+const SUGGESTION_LIMIT = 6;
+const ROW_HOLD_MS = 100;
 
-export function SpellingSurface({
-  value,
-  onValueChange,
-  edit,
-  suggestions,
-  focus,
-  highlight,
-}: SpellingSurfaceProps) {
+export function SpellingSurface({ client }: { client: SpellClient }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState("");
+  const [previousRows, setPreviousRows] = useState<Suggestion[] | null>(null);
+  const { snapshot, onEdit, onCompositionStart, onCompositionEnd, onBlur } = useSpell(
+    client,
+    SUGGESTION_LIMIT,
+  );
+  const result = snapshot.status === "ready" ? snapshot.result : null;
+  const suggestions = result?.suggestions ?? [];
+  const inactiveRows = snapshot.status === "ready" && !result ? previousRows : null;
   const first = suggestions[0]?.text;
   const suffix = first?.startsWith(value) ? first.slice(value.length) : "";
+
+  useEffect(() => {
+    if (!inactiveRows) {
+      return;
+    }
+    const timer = window.setTimeout(() => setPreviousRows(null), ROW_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [inactiveRows]);
+
+  function onValueChange(input: string) {
+    if (!input || result) {
+      setPreviousRows(input && suggestions.length > 0 ? suggestions : null);
+    }
+    setCopyFeedback("");
+    setValue(input);
+    onEdit(input);
+  }
+
+  function replaceFrom(start: number, insertion: string) {
+    const field = inputRef.current;
+    if (!field || client.getSnapshot() !== snapshot || field.value !== value) {
+      return null;
+    }
+
+    field.focus({ preventScroll: true });
+    if (insertion !== value.slice(start)) {
+      field.setSelectionRange(start, value.length);
+      // insertText participates in native undo and normally fires an input event.
+      if (!document.execCommand?.("insertText", false, insertion)) {
+        field.setRangeText(insertion, start, value.length, "end");
+      }
+    }
+    if (client.getSnapshot() === snapshot) {
+      onValueChange(field.value);
+    }
+    return field;
+  }
+
+  async function accept({ text, word, selectionStart, selectionEnd }: Suggestion) {
+    const field = replaceFrom(0, text);
+    if (!field) {
+      return;
+    }
+    field.setSelectionRange(selectionStart, selectionEnd);
+
+    const { revision } = client.getSnapshot();
+    let feedback: string;
+    try {
+      await navigator.clipboard.writeText(word);
+      feedback = `Copied "${word}"`;
+    } catch {
+      feedback = "Couldn't copy. Copy the word manually.";
+    }
+    if (client.getSnapshot().revision === revision) {
+      setCopyFeedback(feedback);
+    }
+  }
 
   return (
     <Autocomplete.Root
@@ -33,13 +92,28 @@ export function SpellingSurface({
       items={suggestions}
       itemToStringValue={(item) => item.text}
       filter={null}
-      autoHighlight={highlight ? "always" : false}
+      autoHighlight={false}
       highlightItemOnHover={false}
     >
       <div className="border-line bg-paper shadow-surface has-[input:focus]:border-accent has-[input:focus]:ring-accent/10 rounded-3xl border has-[input:focus]:ring-4 motion-safe:transition-colors forced-colors:has-[input:focus]:outline-2">
         <div className="mobile:h-[4.15rem] mobile:gap-2.5 mobile:pr-12 mobile:pl-4 relative flex h-20 items-center gap-[1.125rem] pr-16 pl-6">
           <Search className="text-accent mobile:size-[1.15rem] size-6 shrink-0" />
-          <SpellingInput edit={edit} suffix={suffix} focus={focus} />
+          <SpellingInput
+            inputRef={inputRef}
+            edit={result?.edit ?? null}
+            suffix={suffix}
+            onComplete={() => replaceFrom(value.length, suffix) != null}
+            onCompositionStart={() => {
+              setPreviousRows(null);
+              setCopyFeedback("");
+              onCompositionStart();
+            }}
+            onCompositionEnd={(input) => {
+              setValue(input);
+              onCompositionEnd(input);
+            }}
+            onBlur={onBlur}
+          />
           <Autocomplete.Clear
             aria-label="Clear"
             className="icon-button mobile:right-1 absolute right-3"
@@ -49,13 +123,20 @@ export function SpellingSurface({
         </div>
         <Autocomplete.List
           aria-label="Spelling suggestions"
+          inert={inactiveRows != null}
+          aria-hidden={inactiveRows != null}
           className="border-line max-h-[min(22rem,48svh)] overflow-y-auto overscroll-contain border-t p-2.5 empty:hidden"
         >
-          {(suggestion: Suggestion) => (
-            <SuggestionItem key={suggestion.text} suggestion={suggestion} />
-          )}
+          {inactiveRows
+            ? inactiveRows.map((suggestion) => (
+                <SuggestionItem key={suggestion.text} suggestion={suggestion} />
+              ))
+            : (suggestion: Suggestion) => (
+                <SuggestionItem key={suggestion.text} suggestion={suggestion} onAccept={accept} />
+              )}
         </Autocomplete.List>
       </div>
+      <SpellingStatus snapshot={snapshot} isEmpty={!value} copyFeedback={copyFeedback} />
     </Autocomplete.Root>
   );
 }

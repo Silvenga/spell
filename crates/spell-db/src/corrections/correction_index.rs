@@ -25,6 +25,18 @@ impl CorrectionIndex {
         Ok(index)
     }
 
+    pub fn edit_posting_count(&self) -> u32 {
+        self.sections.record_count(2)
+    }
+
+    pub fn phonetic_posting_count(&self) -> u32 {
+        self.sections.record_count(5)
+    }
+
+    pub fn misspelling_pair_count(&self) -> u32 {
+        self.sections.record_count(9)
+    }
+
     /// Multiple probes can yield the same ID. Deduplicate before verifying distances.
     pub fn edit_postings(
         &self,

@@ -1,17 +1,20 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Search, X } from "lucide-react";
+import { LoaderCircle, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Suggestion, SuggestionResult } from "../../wasm/spell_wasm.js";
 import type { SpellClient } from "../features/spell/spell-client";
 import { useSpell } from "../features/spell/useSpell";
+import { Diagnostics } from "./Diagnostics";
+import { KeyboardHints } from "./KeyboardHints";
 import { SpellingInput } from "./SpellingInput";
 import { SpellingStatus } from "./SpellingStatus";
+import { SuggestionDetails } from "./SuggestionDetails";
 import { SuggestionItem } from "./SuggestionItem";
 
 const SUGGESTION_LIMIT = 6;
 const ROW_HOLD_MS = 100;
 
-export function SpellingSurface({ client }: { client: SpellClient }) {
+export function SpellingSurface({ client, nerdMode }: { client: SpellClient; nerdMode: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [copyFeedback, setCopyFeedback] = useState("");
@@ -22,17 +25,21 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
   );
   const result = snapshot.status === "ready" ? snapshot.result : null;
   const suggestions = result?.suggestions ?? [];
-  const inactiveResult = snapshot.status === "ready" && !result ? previousResult : null;
+  const inactiveResult =
+    snapshot.status === "ready" && !result && nerdMode === (previousResult?.engineMs != null)
+      ? previousResult
+      : null;
+  const visibleSuggestions = inactiveResult?.suggestions ?? suggestions;
   const first = suggestions[0]?.text;
   const suffix = first?.startsWith(value) ? first.slice(value.length) : "";
 
   useEffect(() => {
-    if (!inactiveResult) {
+    if (!previousResult) {
       return;
     }
     const timer = window.setTimeout(() => setPreviousResult(null), ROW_HOLD_MS);
     return () => window.clearTimeout(timer);
-  }, [inactiveResult]);
+  }, [previousResult]);
 
   function onValueChange(input: string) {
     if (!input || result) {
@@ -114,6 +121,13 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
             }}
             onBlur={onBlur}
           />
+          {snapshot.status === "loading" && (
+            <LoaderCircle
+              aria-hidden="true"
+              size={20}
+              className={`text-accent pointer-events-none shrink-0 motion-safe:animate-spin ${value ? "mx-2" : "mobile:right-4 absolute right-6"}`}
+            />
+          )}
           <Autocomplete.Clear
             aria-label="Clear"
             className="icon-button mobile:right-1 absolute right-3"
@@ -121,31 +135,63 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
             <X size={20} />
           </Autocomplete.Clear>
         </div>
-        <Autocomplete.List
-          aria-label="Spelling suggestions"
-          inert={inactiveResult != null}
-          aria-hidden={inactiveResult != null}
-          className="border-line max-h-[min(24rem,48svh)] overflow-y-auto overscroll-contain border-t p-(--list-inset) empty:hidden"
+        <div
+          tabIndex={-1}
+          className="border-line flex max-h-[min(24rem,48svh)] overflow-y-auto overscroll-contain border-t p-(--list-inset) has-[[role=listbox]:empty]:hidden"
         >
-          {inactiveResult
-            ? inactiveResult.suggestions.map((suggestion) => (
-                <SuggestionItem
-                  key={suggestion.text}
-                  suggestion={suggestion}
-                  originalWord={inactiveResult.edit?.originalWord}
-                />
-              ))
-            : (suggestion: Suggestion) => (
-                <SuggestionItem
-                  key={suggestion.text}
-                  suggestion={suggestion}
-                  originalWord={result?.edit?.originalWord}
-                  onAccept={accept}
-                />
+          <Autocomplete.List
+            aria-label="Spelling suggestions"
+            inert={inactiveResult != null}
+            aria-hidden={inactiveResult != null}
+            className="min-w-0 flex-1"
+          >
+            {inactiveResult
+              ? inactiveResult.suggestions.map((suggestion) => (
+                  <SuggestionItem
+                    key={suggestion.text}
+                    suggestion={suggestion}
+                    originalWord={inactiveResult.edit?.originalWord}
+                  />
+                ))
+              : (suggestion: Suggestion) => (
+                  <SuggestionItem
+                    key={suggestion.text}
+                    suggestion={suggestion}
+                    originalWord={result?.edit?.originalWord}
+                    onAccept={accept}
+                  />
+                )}
+          </Autocomplete.List>
+          {nerdMode && visibleSuggestions.length > 0 && (
+            <div
+              className="flex shrink-0 flex-col"
+              inert={inactiveResult != null}
+              aria-hidden={inactiveResult != null}
+            >
+              {visibleSuggestions.map(
+                (suggestion) =>
+                  suggestion.metadata && (
+                    <SuggestionDetails
+                      key={`${snapshot.revision}:${suggestion.text}`}
+                      word={suggestion.word}
+                      metadata={suggestion.metadata}
+                    />
+                  ),
               )}
-        </Autocomplete.List>
+            </div>
+          )}
+        </div>
       </div>
-      <SpellingStatus snapshot={snapshot} isEmpty={!value} copyFeedback={copyFeedback} />
+      <SpellingStatus
+        snapshot={snapshot}
+        isEmpty={!value}
+        copyFeedback={copyFeedback}
+        compact={nerdMode && visibleSuggestions.length > 0}
+      />
+      <KeyboardHints />
+      {nerdMode && snapshot.status === "ready" && (
+        <Diagnostics database={snapshot.database} lastQuery={snapshot.lastQuery} />
+      )}
     </Autocomplete.Root>
   );
 }

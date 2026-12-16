@@ -30,6 +30,10 @@ impl Sections {
         Some(self.payload(self.entry(id)?))
     }
 
+    pub fn record_count(&self, id: SectionId) -> u32 {
+        self.entry(id).expect("validated section").count
+    }
+
     pub fn records<const WIDTH: usize>(&self, id: SectionId) -> Option<&[[u8; WIDTH]]> {
         let entry = self.entry(id)?;
         if entry.width as usize != WIDTH {

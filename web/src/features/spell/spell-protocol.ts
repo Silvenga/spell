@@ -1,14 +1,28 @@
-import type { SuggestionResult } from "../../../wasm/spell_wasm.js";
+import type { DatabaseStats, SuggestionResult } from "../../../wasm/spell_wasm.js";
 
 export type SuggestRequest = {
   revision: number;
   input: string;
   limit: number;
+  explain?: true;
+};
+
+export type Database = DatabaseStats & {
+  startupMs: number;
+  files: { name: string; bytes: number; digest: string }[];
+};
+
+export type QueryStats = {
+  spelling: SuggestionResult["spelling"];
+  engineMs: number;
+  roundTripMs: number;
+  receivedAt: number;
 };
 
 export type WorkerResponse =
   | { type: "ready" }
   | { type: "indexes-saved" }
+  | { type: "database"; database: Database }
   | { type: "error"; message: string }
   | { type: "result"; revision: number; result: SuggestionResult };
 
@@ -19,4 +33,6 @@ export type SpellSnapshot =
       readonly status: "ready";
       readonly revision: number;
       readonly result: SuggestionResult | null;
+      readonly database?: Database;
+      readonly lastQuery?: QueryStats | undefined;
     };

@@ -6,6 +6,9 @@ export class SpellClient {
   private readonly listeners = new Set<() => void>();
   private inFlight: number | null = null;
   private pending: SuggestRequest | null = null;
+  private latest: { input: string; limit: number } | null = null;
+  private nerdMode = false;
+  private sentAt = 0;
 
   constructor() {
     try {
@@ -29,6 +32,19 @@ export class SpellClient {
     this.edit({ input, limit });
   }
 
+  setNerdMode(enabled: boolean) {
+    if (this.nerdMode === enabled) {
+      return;
+    }
+    this.nerdMode = enabled;
+    if (enabled && this.snapshot.status === "ready" && !this.snapshot.database) {
+      this.worker?.postMessage("inspect");
+    }
+    if (this.latest) {
+      this.edit(this.latest);
+    }
+  }
+
   invalidate() {
     this.edit(null);
   }
@@ -42,20 +58,23 @@ export class SpellClient {
     this.worker?.terminate();
     this.worker = null;
     this.pending = null;
+    this.latest = null;
     this.inFlight = null;
   }
 
-  private edit(request: Omit<SuggestRequest, "revision"> | null) {
+  private edit(request: { input: string; limit: number } | null) {
     if (!this.worker) {
       return;
     }
     const revision = this.snapshot.revision + 1;
+    this.latest = request;
     this.pending = request && { ...request, revision };
-    if (this.snapshot.status === "loading") {
-      this.publish({ status: "loading", revision });
-    } else {
-      this.publish({ status: "ready", revision, result: null });
+    if (this.snapshot.status === "ready") {
+      const lastQuery = this.nerdMode ? this.snapshot.lastQuery : undefined;
+      this.publish({ ...this.snapshot, revision, result: null, lastQuery });
       this.dispatch();
+    } else {
+      this.publish({ status: "loading", revision });
     }
   }
 
@@ -64,6 +83,10 @@ export class SpellClient {
       return;
     }
     this.inFlight = this.pending.revision;
+    if (this.nerdMode) {
+      this.pending.explain = true;
+      this.sentAt = performance.now();
+    }
     this.worker.postMessage(this.pending);
     this.pending = null;
   }
@@ -87,14 +110,33 @@ export class SpellClient {
           return;
         }
         this.publish({ status: "ready", revision, result: null });
+        if (this.nerdMode) {
+          this.worker.postMessage("inspect");
+        }
         break;
+      case "database":
+        if (this.snapshot.status === "ready") {
+          this.publish({ ...this.snapshot, database: response.database });
+        }
+        return;
       case "result":
         if (response.revision !== this.inFlight) {
           return;
         }
         this.inFlight = null;
-        if (response.revision === revision) {
-          this.publish({ status: "ready", revision, result: response.result });
+        if (response.revision === revision && this.snapshot.status === "ready") {
+          const { result } = response;
+          let lastQuery;
+          if (result.engineMs != null) {
+            const receivedAt = performance.now();
+            lastQuery = {
+              spelling: result.spelling,
+              engineMs: result.engineMs,
+              roundTripMs: receivedAt - this.sentAt,
+              receivedAt,
+            };
+          }
+          this.publish({ ...this.snapshot, result, lastQuery });
         }
         break;
     }

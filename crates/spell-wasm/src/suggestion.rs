@@ -10,16 +10,23 @@ pub struct Suggestion<'a> {
     selection_start: usize,
     /// Exclusive end of the word in text, in UTF-16 code units.
     selection_end: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<&'a [(&'static str, String)]>,
 }
 
 impl<'a> Suggestion<'a> {
-    pub fn new(suggestion: &'a spell::Suggestion, selection_start: usize) -> Self {
-        let word = suggestion.word();
+    pub fn new(
+        text: &'a str,
+        word: &'a str,
+        selection_start: usize,
+        metadata: Option<&'a [(&'static str, String)]>,
+    ) -> Self {
         Self {
-            text: suggestion.text(),
+            text,
             word,
             selection_start,
             selection_end: selection_start + word.encode_utf16().count(),
+            metadata,
         }
     }
 }

@@ -25,6 +25,14 @@ impl CompletionIndex {
         })
     }
 
+    pub fn context_count(&self) -> u32 {
+        self.sections.record_count(3)
+    }
+
+    pub fn continuation_count(&self) -> u32 {
+        self.sections.record_count(4)
+    }
+
     /// Looks up exactly the supplied context. Omit the older word for a one-word context.
     pub fn bucket(
         &self,

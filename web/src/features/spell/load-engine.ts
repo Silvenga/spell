@@ -29,6 +29,7 @@ async function saveIndexes(indexes: { url: string; bytes: Uint8Array<ArrayBuffer
 }
 
 export async function loadEngine() {
+  const start = performance.now();
   const indexes = __ENGLISH_INDEXES__;
   if ("error" in indexes) {
     throw new Error(indexes.error);
@@ -41,6 +42,23 @@ export async function loadEngine() {
     init(),
   ]);
   const engine = new Engine(lexicon.bytes, correction.bytes, completion.bytes);
+  const startupMs = performance.now() - start;
   const saved = import.meta.env.PROD ? saveIndexes([lexicon, correction, completion]) : undefined;
-  return { engine, saved };
+  const sizes = {
+    lexicon: lexicon.bytes.byteLength,
+    correction: correction.bytes.byteLength,
+    completion: completion.bytes.byteLength,
+  };
+  return {
+    engine,
+    saved,
+    inspect() {
+      const files = (["lexicon", "correction", "completion"] as const).map((name) => ({
+        name,
+        bytes: sizes[name],
+        digest: indexes[name].url.split(".")[1]!,
+      }));
+      return { ...engine.statistics(), files, startupMs };
+    },
+  };
 }

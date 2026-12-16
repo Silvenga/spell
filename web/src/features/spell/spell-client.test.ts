@@ -26,6 +26,30 @@ afterEach(() => {
 
 const result: SuggestionResult = { spelling: "NoWord", edit: null, suggestions: [] };
 
+test("When Nerd Mode changes mid-query then the client should refresh only the latest edit and discard stale evidence", () => {
+  const client = new SpellClient();
+  worker.onmessage({ data: { type: "ready" } });
+  client.suggest("mistor", 6);
+  client.suggest("mistory", 6);
+
+  client.setNerdMode(true);
+  worker.onmessage({ data: { type: "result", revision: 1, result } });
+
+  expect(worker.postMessage).toHaveBeenLastCalledWith({
+    input: "mistory",
+    limit: 6,
+    revision: 3,
+    explain: true,
+  });
+  expect(client.getSnapshot()).toMatchObject({ result: null });
+
+  client.setNerdMode(false);
+  worker.onmessage({ data: { type: "result", revision: 3, result: { ...result, engineMs: 1 } } });
+
+  expect(worker.postMessage).toHaveBeenLastCalledWith({ input: "mistory", limit: 6, revision: 4 });
+  expect(client.getSnapshot()).toMatchObject({ result: null });
+});
+
 test("When edits precede readiness then only the latest input should be sent", () => {
   const client = new SpellClient();
   client.suggest("fl", 5);

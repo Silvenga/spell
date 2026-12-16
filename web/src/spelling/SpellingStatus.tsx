@@ -4,12 +4,15 @@ type SpellingStatusProps = {
   snapshot: SpellSnapshot;
   isEmpty: boolean;
   copyFeedback: string;
+  compact: boolean;
 };
 
-export function SpellingStatus({ snapshot, isEmpty, copyFeedback }: SpellingStatusProps) {
+export function SpellingStatus({ snapshot, isEmpty, copyFeedback, compact }: SpellingStatusProps) {
   const count = snapshot.status === "ready" ? snapshot.result?.suggestions.length : undefined;
   return (
-    <output className="text-muted flex min-h-[2.6rem] items-center justify-center gap-2 text-center text-sm wrap-anywhere">
+    <output
+      className={`text-muted flex min-h-[2.6rem] items-center justify-center gap-2 text-center text-sm wrap-anywhere ${compact ? "not-pointer-coarse:min-h-6" : ""}`}
+    >
       {snapshot.status === "ready" && isEmpty && 'Try "recieve" or "time of fligt"'}
       {snapshot.status === "ready" && copyFeedback}
       {snapshot.status === "loading" && "Loading dictionary..."}

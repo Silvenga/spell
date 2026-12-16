@@ -26,3 +26,4 @@ pub use inventory::{LexicalId, LexicalRange, Lexicon, LexiconError};
 pub use strings::StringTableError;
 
 pub type Sha256Digest = [u8; 32];
+pub const FORMAT_VERSION: u32 = framing::Header::VERSION;

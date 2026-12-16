@@ -26,6 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 function respond(precedingText: string, originalWord: string, words: string[]) {
@@ -52,6 +53,89 @@ function respond(precedingText: string, originalWord: string, words: string[]) {
 
 test("When the app opens then the heading should identify Spell", () => {
   expect(screen.getByRole("heading").textContent).toBe("Spell");
+});
+
+test("When Nerd Mode is enabled then the app should restore it on the next visit", async () => {
+  expect(screen.queryByRole("region", { name: "Diagnostics" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+  cleanup();
+
+  render(<App client={new SpellClient()} />);
+  act(() => worker.onmessage({ data: { type: "ready" } }));
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "mistory" } });
+
+  expect(worker.postMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ input: "mistory", explain: true }),
+  );
+});
+
+test("When storage is blocked then Nerd Mode should start off and still work for the page", async () => {
+  cleanup();
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new DOMException();
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException();
+  });
+  render(<App client={new SpellClient()} />);
+  act(() => worker.onmessage({ data: { type: "ready" } }));
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "mistory" } });
+  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({
+    input: "mistory",
+    limit: 6,
+    revision: 1,
+  });
+  respond("", "mistory", ["history", "mystery"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+
+  expect(worker.postMessage).toHaveBeenLastCalledWith({
+    input: "mistory",
+    limit: 6,
+    revision: 2,
+    explain: true,
+  });
+});
+
+test("When an explained query is pending then the last measurements should remain visible and old details should be inactive", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+  const input = screen.getByRole("combobox");
+  fireEvent.change(input, { target: { value: "fligt" } });
+  act(() =>
+    worker.onmessage({
+      data: {
+        type: "result",
+        revision: 1,
+        result: {
+          spelling: "Unknown",
+          engineMs: 1.23,
+          edit: { input: "fligt", precedingText: "", originalWord: "fligt" },
+          suggestions: [
+            {
+              text: "flight",
+              word: "flight",
+              selectionStart: 0,
+              selectionEnd: 6,
+              metadata: [["Shared sound", "true"]],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const diagnostics = screen.getByRole("region", { name: "Diagnostics" });
+  const measurements = diagnostics.textContent;
+  expect(measurements).toContain("1.23 ms");
+  expect(screen.getByRole("button", { name: "Details for flight" })).toBeDefined();
+
+  fireEvent.change(input, { target: { value: "flig" } });
+
+  expect(diagnostics.textContent).toBe(measurements);
+  expect(screen.queryByRole("button", { name: "Details for flight" })).toBeNull();
+  expect(screen.getByLabelText("Details for flight").closest("[inert]")).not.toBeNull();
 });
 
 test("When composition ends then only the committed text should reach the worker", () => {

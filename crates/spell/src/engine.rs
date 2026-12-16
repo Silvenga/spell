@@ -12,6 +12,8 @@ pub struct Engine {
 }
 
 impl Engine {
+    pub const FORMAT_VERSION: u32 = spell_db::FORMAT_VERSION;
+
     /// Builds an engine. The indexes must be for the supplied lexicon.
     pub fn new(
         lexicon: Vec<u8>,
@@ -37,6 +39,30 @@ impl Engine {
             correction,
             completion,
         })
+    }
+
+    /// Display labels and counts from the loaded, validated indexes.
+    pub fn index_counts(&self) -> [(&'static str, usize); 6] {
+        [
+            ("Words", self.lexicon.len()),
+            (
+                "Edit postings",
+                self.correction.edit_posting_count() as usize,
+            ),
+            (
+                "Phonetic postings",
+                self.correction.phonetic_posting_count() as usize,
+            ),
+            (
+                "Misspelling pairs",
+                self.correction.misspelling_pair_count() as usize,
+            ),
+            ("Contexts", self.completion.context_count() as usize),
+            (
+                "Continuations",
+                self.completion.continuation_count() as usize,
+            ),
+        ]
     }
 
     /// Suggests up to `limit` replacements for the entire input. Only the final

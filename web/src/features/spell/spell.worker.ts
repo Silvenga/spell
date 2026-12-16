@@ -10,11 +10,16 @@ function reportError(error: unknown) {
 }
 
 try {
-  const { engine, saved } = await loadEngine();
-  self.onmessage = ({ data }: MessageEvent<SuggestRequest>) => {
-    const { revision, input, limit } = data;
+  const { engine, saved, inspect } = await loadEngine();
+  self.onmessage = ({ data }: MessageEvent<SuggestRequest | "inspect">) => {
     try {
-      send({ type: "result", revision, result: engine.suggest(input, limit) });
+      if (data === "inspect") {
+        send({ type: "database", database: inspect() });
+        return;
+      }
+      const { revision, input, limit, explain } = data;
+      const result = explain ? engine.explain(input, limit) : engine.suggest(input, limit);
+      send({ type: "result", revision, result });
     } catch (error) {
       reportError(error);
     }

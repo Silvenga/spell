@@ -64,7 +64,7 @@ export function SpellingInput({
   const showSuffix = showPreview && atEnd && suffix.length > 0;
 
   return (
-    <div className="mobile:text-[clamp(1.125rem,6vw,1.6rem)] @container relative min-w-0 flex-1 overflow-hidden text-[1.875rem]/normal font-medium [font-kerning:none] [font-variant-ligatures:none]">
+    <div className="@container relative min-w-0 flex-1 overflow-hidden">
       {edit && (
         <span
           ref={preview}

@@ -95,9 +95,9 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
       autoHighlight={false}
       highlightItemOnHover={false}
     >
-      <div className="border-line bg-paper shadow-surface has-[input:focus]:border-accent has-[input:focus]:ring-accent/10 rounded-3xl border has-[input:focus]:ring-4 motion-safe:transition-colors forced-colors:has-[input:focus]:outline-2">
-        <div className="mobile:h-[4.15rem] mobile:gap-2.5 mobile:pr-12 mobile:pl-4 relative flex h-20 items-center gap-[1.125rem] pr-16 pl-6">
-          <Search className="text-accent mobile:size-[1.15rem] size-6 shrink-0" />
+      <div className="spelling-surface border-line bg-paper shadow-surface has-[input:focus]:border-accent has-[input:focus]:ring-accent/10 rounded-3xl border has-[input:focus]:ring-4 motion-safe:transition-colors forced-colors:has-[input:focus]:outline-2">
+        <div className="mobile:h-[4.15rem] mobile:pr-12 relative flex h-20 items-center pr-16 pl-(--text-inset)">
+          <Search className="text-accent mobile:left-4 mobile:size-[1.15rem] absolute left-6 size-6" />
           <SpellingInput
             inputRef={inputRef}
             edit={result?.edit ?? null}
@@ -125,7 +125,7 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
           aria-label="Spelling suggestions"
           inert={inactiveResult != null}
           aria-hidden={inactiveResult != null}
-          className="border-line max-h-[min(22rem,48svh)] overflow-y-auto overscroll-contain border-t p-2.5 empty:hidden"
+          className="border-line max-h-[min(24rem,48svh)] overflow-y-auto overscroll-contain border-t p-(--list-inset) empty:hidden"
         >
           {inactiveResult
             ? inactiveResult.suggestions.map((suggestion) => (

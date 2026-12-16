@@ -57,6 +57,19 @@
 }
 
 @layer components {
+  .spelling-surface {
+    --text-inset: 4.125rem;
+    --list-inset: 0.625rem;
+    @apply text-3xl/normal font-medium;
+    font-kerning: none;
+    font-variant-ligatures: none;
+
+    @variant mobile {
+      --text-inset: 2.775rem;
+      font-size: clamp(1.125rem, 6vw, 1.6rem);
+    }
+  }
+
   .icon-button {
     @apply text-muted hover:bg-tint hover:text-accent grid size-11 place-items-center rounded-full motion-safe:transition-colors;
   }

@@ -11,7 +11,7 @@ type SuggestionItemProps = {
 
 export function SuggestionItem({ suggestion, originalWord, onAccept }: SuggestionItemProps) {
   const className =
-    "group hover:bg-tint/55 data-highlighted:bg-tint mobile:min-h-[3.25rem] mobile:pl-9 mobile:text-[1.1rem] flex min-h-[3.35rem] cursor-pointer items-center rounded-[0.875rem] pr-[1.125rem] pl-14 text-xl tracking-[-0.015em] data-highlighted:inset-shadow-[3px_0_var(--color-accent)] motion-safe:transition-colors forced-colors:data-highlighted:outline";
+    "group hover:bg-tint/55 data-highlighted:bg-tint mobile:min-h-[3.25rem] flex min-h-15 cursor-pointer items-center rounded-[0.875rem] pr-[1.125rem] pl-[calc(var(--text-inset)-var(--list-inset))] data-highlighted:inset-shadow-[3px_0_var(--color-accent)] motion-safe:transition-colors forced-colors:data-highlighted:outline";
   const parts = suggestionParts(originalWord ?? suggestion.word, suggestion.word);
   const content = (
     <>
@@ -19,7 +19,7 @@ export function SuggestionItem({ suggestion, originalWord, onAccept }: Suggestio
         <span className="text-muted truncate whitespace-pre">
           {suggestion.text.slice(0, suggestion.selectionStart)}
         </span>
-        <span className="max-w-full shrink-0 truncate">
+        <span className="max-w-full shrink-0 truncate font-normal">
           {parts.map(({ text, changed }, index) =>
             changed ? (
               <span key={index} className="text-accent font-bold">

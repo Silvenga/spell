@@ -1,5 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { LoaderCircle, Search, X } from "lucide-react";
+import { AudioLines, LoaderCircle, Search, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Suggestion, SuggestionResult } from "../../wasm/spell_wasm.js";
 import type { SpellClient } from "../features/spell/spell-client";
@@ -10,6 +10,7 @@ import { SpellingInput } from "./SpellingInput";
 import { SpellingStatus } from "./SpellingStatus";
 import { SuggestionDetails } from "./SuggestionDetails";
 import { SuggestionItem } from "./SuggestionItem";
+import { usePronunciation } from "./usePronunciation";
 
 const SUGGESTION_LIMIT = 6;
 const ROW_HOLD_MS = 100;
@@ -30,6 +31,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
       ? previousResult
       : null;
   const visibleSuggestions = inactiveResult?.suggestions ?? suggestions;
+  const { available, isSpeaking, pronounce } = usePronunciation(value);
   const first = suggestions[0]?.text;
   const suffix = first?.startsWith(value) ? first.slice(value.length) : "";
 
@@ -127,6 +129,26 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
               size={20}
               className={`text-accent pointer-events-none shrink-0 motion-safe:animate-spin ${value ? "mx-2" : "mobile:right-4 absolute right-6"}`}
             />
+          )}
+          {available && value.trim() !== "" && (
+            <button
+              type="button"
+              aria-label="Pronounce input"
+              className="icon-button shrink-0"
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (inputRef.current?.value === value) {
+                  pronounce();
+                }
+              }}
+            >
+              {isSpeaking ? (
+                <AudioLines className="text-accent" size={20} />
+              ) : (
+                <Volume2 size={20} />
+              )}
+            </button>
           )}
           <Autocomplete.Clear
             aria-label="Clear"

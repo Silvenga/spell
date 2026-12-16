@@ -9,7 +9,21 @@ const worker = {
   onmessage: vi.fn<(event: { data: WorkerResponse }) => void>(),
 };
 
+const synth = Object.assign(new EventTarget(), {
+  getVoices: vi.fn<() => { lang: string; localService: boolean }[]>(),
+  speak: vi.fn<SpeechSynthesis["speak"]>(),
+  cancel: vi.fn<SpeechSynthesis["cancel"]>(),
+});
+
 beforeEach(() => {
+  synth.getVoices.mockReturnValue([]);
+  vi.stubGlobal("speechSynthesis", synth);
+  vi.stubGlobal(
+    "SpeechSynthesisUtterance",
+    class {
+      constructor(public text: string) {}
+    },
+  );
   vi.stubGlobal(
     "Worker",
     vi.fn(function () {
@@ -229,6 +243,35 @@ test("When navigating then the highlight should move without editing and reset o
   fireEvent.change(input, { target: { value: "flig" } });
   respond("", "flig", ["flight"]);
   expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+});
+
+test("When a suggestion is highlighted then pronunciation should read the entire input without accepting it", () => {
+  const writeText = vi.fn<Clipboard["writeText"]>();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const input = screen.getByRole<HTMLInputElement>("combobox");
+  act(() => input.focus());
+  fireEvent.change(input, { target: { value: "time of fligt" } });
+  respond("time of ", "fligt", ["flight", "flint"]);
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  input.setSelectionRange(8, 11);
+  synth.getVoices.mockReturnValue([{ lang: "en", localService: true }]);
+  act(() => synth.dispatchEvent(new Event("voiceschanged")));
+  const button = screen.getByRole("button", { name: /Pronounce/ });
+
+  fireEvent.click(button);
+
+  expect(synth.speak).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "time of fligt" }),
+  );
+  expect(writeText).not.toHaveBeenCalled();
+  expect(input.value).toBe("time of fligt");
+  expect([input.selectionStart, input.selectionEnd]).toEqual([8, 11]);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0]!.id);
+  fireEvent.change(input, { target: { value: "time of flig" } });
+  expect(synth.cancel).toHaveBeenCalledOnce();
+  fireEvent.click(button);
+  expect(synth.speak).toHaveBeenLastCalledWith(expect.objectContaining({ text: "time of flig" }));
 });
 
 test("When Enter accepts a correction then it should copy and select only the final word", async () => {

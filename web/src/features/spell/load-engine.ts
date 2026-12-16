@@ -4,6 +4,12 @@ import { openOfflineCache } from "../../offline";
 
 declare const __ENGLISH_INDEXES__: EnglishIndexes;
 
+async function measure<T>(operation: () => Promise<T>) {
+  const start = performance.now();
+  const value = await operation();
+  return { value, ms: performance.now() - start };
+}
+
 async function fetchIndex({ url, integrity }: Artifact) {
   try {
     const response = await fetch(url, { integrity });
@@ -35,14 +41,26 @@ export async function loadEngine() {
     throw new Error(indexes.error);
   }
 
-  const [lexicon, correction, completion] = await Promise.all([
-    fetchIndex(indexes.lexicon),
-    fetchIndex(indexes.correction),
-    fetchIndex(indexes.completion),
-    init(),
+  const [loading, wasm] = await Promise.all([
+    measure(() =>
+      Promise.all([
+        fetchIndex(indexes.lexicon),
+        fetchIndex(indexes.correction),
+        fetchIndex(indexes.completion),
+      ]),
+    ),
+    measure(init),
   ]);
+  const [lexicon, correction, completion] = loading.value;
+  const constructionStart = performance.now();
   const engine = new Engine(lexicon.bytes, correction.bytes, completion.bytes);
-  const startupMs = performance.now() - start;
+  const end = performance.now();
+  const timings = {
+    startupMs: end - start,
+    indexLoadMs: loading.ms,
+    wasmInitMs: wasm.ms,
+    constructionMs: end - constructionStart,
+  };
   const saved = import.meta.env.PROD ? saveIndexes([lexicon, correction, completion]) : undefined;
   const sizes = {
     lexicon: lexicon.bytes.byteLength,
@@ -58,7 +76,7 @@ export async function loadEngine() {
         bytes: sizes[name],
         digest: indexes[name].url.split(".")[1]!,
       }));
-      return { ...engine.statistics(), files, startupMs };
+      return { ...engine.statistics(), files, ...timings };
     },
   };
 }

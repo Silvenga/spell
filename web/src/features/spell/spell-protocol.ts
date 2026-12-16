@@ -9,6 +9,9 @@ export type SuggestRequest = {
 
 export type Database = DatabaseStats & {
   startupMs: number;
+  indexLoadMs: number;
+  wasmInitMs: number;
+  constructionMs: number;
   files: { name: string; bytes: number; digest: string }[];
 };
 

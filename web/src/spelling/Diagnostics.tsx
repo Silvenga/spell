@@ -1,4 +1,4 @@
-import { Activity, Database as DatabaseIcon, Files } from "lucide-react";
+import { Activity, Database as DatabaseIcon, Files, Timer } from "lucide-react";
 import { memo, useLayoutEffect, useRef } from "react";
 import type { Database, QueryStats } from "../features/spell/spell-protocol";
 import { Hint } from "./Hint";
@@ -7,6 +7,9 @@ type DiagnosticsProps = {
   database: Database | undefined;
   lastQuery: QueryStats | undefined;
 };
+
+const TIMING_GRID =
+  "mobile:grid-cols-2 [&_dt]:text-muted grid grid-cols-4 gap-3 [&_dd]:mt-1 [&_dd]:font-medium";
 
 const COUNTS: Record<string, string> = {
   Words:
@@ -51,7 +54,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
           <Activity size={16} />
           Last query
         </h2>
-        <dl className="mobile:grid-cols-2 [&_dt]:text-muted grid grid-cols-4 gap-3 [&_dd]:mt-1 [&_dd]:font-medium">
+        <dl className={TIMING_GRID}>
           <div>
             <dt>
               <Hint text="Whether the final word of the last completed query is in the dictionary. None means there was no word to check.">
@@ -90,6 +93,46 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
         <>
           <div className="border-line border-t pt-4">
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
+              <Timer size={16} />
+              Startup
+            </h2>
+            <dl className={TIMING_GRID}>
+              <div>
+                <dt>
+                  <Hint text="Time from the start of loading until the engine is ready for queries. Index loading and WASM initialization run in parallel, so their overlap counts only once.">
+                    Total
+                  </Hint>
+                </dt>
+                <dd>{database.startupMs.toFixed(1)} ms</dd>
+              </div>
+              <div>
+                <dt>
+                  <Hint text="Time to fetch all three indexes in parallel, verify their integrity, and read their contents into memory. Cached files can shorten this time.">
+                    Load indexes
+                  </Hint>
+                </dt>
+                <dd>{database.indexLoadMs.toFixed(1)} ms</dd>
+              </div>
+              <div>
+                <dt>
+                  <Hint text="Time to load and initialize the WebAssembly module before it can run the spelling engine.">
+                    Initialize WASM
+                  </Hint>
+                </dt>
+                <dd>{database.wasmInitMs.toFixed(1)} ms</dd>
+              </div>
+              <div>
+                <dt>
+                  <Hint text="Time to copy the index buffers into WebAssembly memory, then open and validate the indexes.">
+                    Build engine
+                  </Hint>
+                </dt>
+                <dd>{database.constructionMs.toFixed(1)} ms</dd>
+              </div>
+            </dl>
+          </div>
+          <div className="border-line border-t pt-4">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold">
               <DatabaseIcon size={16} />
               Database
             </h2>
@@ -101,14 +144,6 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                   </Hint>
                 </dt>
                 <dd>SPELLIDX v{database.version}</dd>
-              </div>
-              <div>
-                <dt>
-                  <Hint text="Time to fetch the indexes, initialize WebAssembly, and open and validate the database. Cached files can shorten this time.">
-                    Initialization
-                  </Hint>
-                </dt>
-                <dd>{database.startupMs.toFixed(1)} ms</dd>
               </div>
               {database.counts.map(([label, count]) => (
                 <div key={label}>

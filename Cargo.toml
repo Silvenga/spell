@@ -39,6 +39,7 @@ absolute_paths = "warn"
 anyhow = "1.0.105"
 assert_fs = "1.1.4"
 clap = { version = "4.6.10", features = ["derive"] }
+indexmap = "2.15.0"
 rphonetic = "4.0.3"
 serde = { version = "1.0.230", features = ["derive"] }
 sha2 = { version = "0.11.3", default-features = false }

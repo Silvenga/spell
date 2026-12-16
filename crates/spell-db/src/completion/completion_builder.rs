@@ -19,8 +19,8 @@ impl CompletionBuilder {
     /// Each input supplies unordered, final counts with the target as the last word.
     pub fn build<'a>(
         lexicon: &Lexicon,
-        bigrams: impl IntoIterator<Item = (&'a [LookupKey; 2], u32)>,
-        trigrams: impl IntoIterator<Item = (&'a [LookupKey; 3], u32)>,
+        bigrams: impl IntoIterator<Item = ([&'a LookupKey; 2], u32)>,
+        trigrams: impl IntoIterator<Item = ([&'a LookupKey; 3], u32)>,
     ) -> Result<Vec<u8>, BuildError> {
         let bigrams = bigrams
             .into_iter()
@@ -135,7 +135,7 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None).unwrap();
         let of_cat = ["of", "cat"].map(LookupKey::new);
 
-        let bytes = CompletionBuilder::build(&lexicon, [(&of_cat, 5)], []).unwrap();
+        let bytes = CompletionBuilder::build(&lexicon, [(of_cat.each_ref(), 5)], []).unwrap();
 
         assert_eq!(bytes, Fixtures::completion());
     }
@@ -155,13 +155,14 @@ mod tests {
     fn when_targets_are_unordered_then_build_should_preserve_direct_counts() {
         let inventory = Fixtures::lexicon();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let of_cat = ["of", "cat"].map(LookupKey::new);
-        let of_a = ["of", "a"].map(LookupKey::new);
-        let time_of_cat = ["time", "of", "cat"].map(LookupKey::new);
+        let [time, of, cat, a] = ["time", "of", "cat", "a"].map(LookupKey::new);
 
-        let bytes =
-            CompletionBuilder::build(&lexicon, [(&of_cat, 5), (&of_a, 3)], [(&time_of_cat, 2)])
-                .unwrap();
+        let bytes = CompletionBuilder::build(
+            &lexicon,
+            [([&of, &cat], 5), ([&of, &a], 3)],
+            [([&time, &of, &cat], 2)],
+        )
+        .unwrap();
 
         assert_eq!(bytes, Fixtures::two_contexts());
     }
@@ -171,13 +172,9 @@ mod tests {
         let [cat, runs, fast] = ["cat", "runs", "fast"].map(LookupKey::new);
         let inventory = LexiconBuilder::build([(&cat, 5), (&runs, 0), (&fast, 3)]).unwrap();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let a_cat = ["a", "cat"].map(LookupKey::new);
-        let cat_runs = ["cat", "runs"].map(LookupKey::new);
-        let runs_fast = ["runs", "fast"].map(LookupKey::new);
-        let a_cat_runs = ["a", "cat", "runs"].map(LookupKey::new);
-        let cat_runs_fast = ["cat", "runs", "fast"].map(LookupKey::new);
-        let bigrams = [(&a_cat, 1), (&cat_runs, 2), (&runs_fast, 1)];
-        let trigrams = [(&a_cat_runs, 1), (&cat_runs_fast, 1)];
+        let a = LookupKey::new("a");
+        let bigrams = [([&a, &cat], 1), ([&cat, &runs], 2), ([&runs, &fast], 1)];
+        let trigrams = [([&a, &cat, &runs], 1), ([&cat, &runs, &fast], 1)];
 
         let bytes = CompletionBuilder::build(&lexicon, bigrams, trigrams).unwrap();
         let reversed = CompletionBuilder::build(
@@ -191,7 +188,7 @@ mod tests {
 
         let target = lexicon.id(&runs).unwrap();
         let one = index.bucket(None, &cat).unwrap();
-        let two = index.bucket(Some(&LookupKey::new("a")), &cat).unwrap();
+        let two = index.bucket(Some(&a), &cat).unwrap();
 
         assert_eq!(one.count(target), Some(2));
         assert!(two.matches(&lexicon.prefix_range(&runs)).eq([(target, 1)]));
@@ -202,15 +199,19 @@ mod tests {
         let words = ["fan", "fig", "fit"].map(LookupKey::new);
         let inventory = LexiconBuilder::build(words.iter().map(|word| (word, 0))).unwrap();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let fan = ["\u{f8}", "fan"].map(LookupKey::new);
-        let fit = ["\u{f8}", "fit"].map(LookupKey::new);
-        let target = lexicon.id(&fit[1]).unwrap();
+        let anchor = LookupKey::new("\u{f8}");
+        let [fan, _, fit] = words.each_ref();
+        let target = lexicon.id(fit).unwrap();
         let range = lexicon.prefix_range(&LookupKey::new("fi"));
 
-        let bytes =
-            CompletionBuilder::build(&lexicon, [(&fan, 1), (&fit, 0x1234_5678)], []).unwrap();
+        let bytes = CompletionBuilder::build(
+            &lexicon,
+            [([&anchor, fan], 1), ([&anchor, fit], 0x1234_5678)],
+            [],
+        )
+        .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let bucket = index.bucket(None, &fit[0]).unwrap();
+        let bucket = index.bucket(None, &anchor).unwrap();
 
         assert!(bucket.matches(&range).eq([(target, 0x1234_5678)]));
         assert_eq!(bucket.count(target), Some(0x1234_5678));
@@ -224,7 +225,11 @@ mod tests {
         let second = ["time", "OF", "cat"].map(LookupKey::new);
 
         for count in [1, 2] {
-            let result = CompletionBuilder::build(&lexicon, [], [(&first, 1), (&second, count)]);
+            let result = CompletionBuilder::build(
+                &lexicon,
+                [],
+                [(first.each_ref(), 1), (second.each_ref(), count)],
+            );
 
             assert_eq!(result, Err(BuildError::DuplicateContinuation(1)));
         }
@@ -238,9 +243,9 @@ mod tests {
         let missing = ["of", "dog"].map(LookupKey::new);
         let valid = ["of", "cat"].map(LookupKey::new);
 
-        let anchor = CompletionBuilder::build(&lexicon, [(&empty, 1)], []);
-        let target = CompletionBuilder::build(&lexicon, [(&missing, 1)], []);
-        let count = CompletionBuilder::build(&lexicon, [(&valid, 0)], []);
+        let anchor = CompletionBuilder::build(&lexicon, [(empty.each_ref(), 1)], []);
+        let target = CompletionBuilder::build(&lexicon, [(missing.each_ref(), 1)], []);
+        let count = CompletionBuilder::build(&lexicon, [(valid.each_ref(), 0)], []);
 
         assert_eq!(anchor, Err(BuildError::EmptyKey(0)));
         assert_eq!(target, Err(BuildError::UnknownTarget("dog".to_owned())));
@@ -253,9 +258,9 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None).unwrap();
         let bigram = ["of", "cat"].map(LookupKey::new);
         let trigram = ["time", "of", "cat"].map(LookupKey::new);
-        let bigrams = iter::repeat_n((&bigram, 1), u32::MAX as usize / 8);
+        let bigrams = iter::repeat_n((bigram.each_ref(), 1), u32::MAX as usize / 8);
 
-        let result = CompletionBuilder::build(&lexicon, bigrams, [(&trigram, 1)]);
+        let result = CompletionBuilder::build(&lexicon, bigrams, [(trigram.each_ref(), 1)]);
 
         assert_eq!(result, Err(BuildError::CompletionOverflow));
     }

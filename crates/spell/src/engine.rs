@@ -206,8 +206,9 @@ mod tests {
         let correction = CorrectionBuilder::build(&lexicon, []).unwrap();
         let pairs = ["from", "four", "for"].map(|word| ["of", word].map(LookupKey::new));
         let triple = ["time", "of", "for"].map(LookupKey::new);
+        let bigrams = pairs.iter().map(|pair| pair.each_ref()).zip(1..);
         let completion =
-            CompletionBuilder::build(&lexicon, pairs.iter().zip(1..), [(&triple, 1)]).unwrap();
+            CompletionBuilder::build(&lexicon, bigrams, [(triple.each_ref(), 1)]).unwrap();
         let [uncached, five] = [0, 5].map(|capacity| {
             Engine::new_with_cache_capacity(
                 bytes.clone(),
@@ -239,12 +240,18 @@ mod tests {
         let bytes = LexiconBuilder::build(words.iter().zip([1, 2, 100, 5, 10, 3])).unwrap();
         let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
         let correction = CorrectionBuilder::build(&lexicon, []).unwrap();
-        let of_flits = ["of", "flits"].map(LookupKey::new);
-        let triples =
-            ["flitting", "flight", "flights"].map(|word| ["time", "of", word].map(LookupKey::new));
-        let completion =
-            CompletionBuilder::build(&lexicon, [(&of_flits, 3)], triples.iter().zip([1, 4, 2]))
-                .unwrap();
+        let [time, of] = ["time", "of"].map(LookupKey::new);
+        let [flitting, flits, _, flight, _, flights] = words.each_ref();
+        let completion = CompletionBuilder::build(
+            &lexicon,
+            [([&of, flits], 3)],
+            [
+                ([&time, &of, flitting], 1),
+                ([&time, &of, flight], 4),
+                ([&time, &of, flights], 2),
+            ],
+        )
+        .unwrap();
         let engine = Engine::new(bytes, correction, completion).unwrap();
         let expected = words.map(|word| format!("time of {}", word.as_str()));
 
@@ -270,8 +277,9 @@ mod tests {
         let bytes = LexiconBuilder::build([(&flix, 1), (&flight, 2), (&fix, 3)]).unwrap();
         let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
         let correction = CorrectionBuilder::build(&lexicon, [(&flix, &flight)]).unwrap();
-        let triple = ["time", "of", "flight"].map(LookupKey::new);
-        let completion = CompletionBuilder::build(&lexicon, [], [(&triple, 4)]).unwrap();
+        let [time, of] = ["time", "of"].map(LookupKey::new);
+        let completion =
+            CompletionBuilder::build(&lexicon, [], [([&time, &of, &flight], 4)]).unwrap();
         let engine = Engine::new(bytes, correction, completion).unwrap();
         let input = "Time of Flix";
 
@@ -344,7 +352,7 @@ mod tests {
         let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
         let correction = CorrectionBuilder::build(&lexicon, []).unwrap();
         let pair = ["murder", "mystery"].map(LookupKey::new);
-        let completion = CompletionBuilder::build(&lexicon, [(&pair, 5)], []).unwrap();
+        let completion = CompletionBuilder::build(&lexicon, [(pair.each_ref(), 5)], []).unwrap();
         let engine = Engine::new(bytes, correction, completion).unwrap();
         let mut input = String::from("Café,  MURDER\tMistory");
 

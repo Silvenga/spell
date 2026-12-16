@@ -150,15 +150,15 @@ mod tests {
         ])
         .unwrap();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let of_flight = ["of", "flight"].map(LookupKey::new);
-        let of_four = ["of", "four"].map(LookupKey::new);
-        let of_for = ["of", "for"].map(LookupKey::new);
-        let time_of_flight = ["time", "of", "flight"].map(LookupKey::new);
-        let time_of_filming = ["time", "of", "filming"].map(LookupKey::new);
+        let [time, of] = ["time", "of"].map(LookupKey::new);
         let bytes = CompletionBuilder::build(
             &lexicon,
-            [(&of_flight, 8), (&of_four, 20), (&of_for, 3)],
-            [(&time_of_flight, 2), (&time_of_filming, 2)],
+            [
+                ([&of, &flight], 8),
+                ([&of, &four], 20),
+                ([&of, &for_word], 3),
+            ],
+            [([&time, &of, &flight], 2), ([&time, &of, &filming], 2)],
         )
         .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
@@ -189,10 +189,10 @@ mod tests {
         let inventory =
             LexiconBuilder::build([(&flight, 234), (&fluid, 18), (&for_word, 500)]).unwrap();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let of_fluid = ["of", "fluid"].map(LookupKey::new);
-        let time_of_flight = ["time", "of", "flight"].map(LookupKey::new);
+        let [time, of] = ["time", "of"].map(LookupKey::new);
         let bytes =
-            CompletionBuilder::build(&lexicon, [(&of_fluid, 3)], [(&time_of_flight, 2)]).unwrap();
+            CompletionBuilder::build(&lexicon, [([&of, &fluid], 3)], [([&time, &of, &flight], 2)])
+                .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();
 
         for (input, word, tier) in [
@@ -222,23 +222,21 @@ mod tests {
             ("for", 500, 0, 0),
             ("four", 80, 20, 0),
         ];
-        let words = rows.map(|(word, count, _, _)| (LookupKey::new(word), count));
+        let words = rows.map(|(word, count, one, two)| (LookupKey::new(word), count, one, two));
         let inventory =
-            LexiconBuilder::build(words.iter().map(|(key, count)| (key, *count))).unwrap();
+            LexiconBuilder::build(words.iter().map(|(key, count, _, _)| (key, *count))).unwrap();
         let lexicon = Lexicon::open(inventory, None).unwrap();
-        let pairs = rows.map(|(word, _, count, _)| (["of", word].map(LookupKey::new), count));
-        let triples =
-            rows.map(|(word, _, _, count)| (["time", "of", word].map(LookupKey::new), count));
+        let [time, of] = ["time", "of"].map(LookupKey::new);
         let bytes = CompletionBuilder::build(
             &lexicon,
-            pairs
+            words
                 .iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|(keys, count)| (keys, *count)),
-            triples
+                .filter(|(_, _, one, _)| *one > 0)
+                .map(|(word, _, one, _)| ([&of, word], *one)),
+            words
                 .iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|(keys, count)| (keys, *count)),
+                .filter(|(_, _, _, two)| *two > 0)
+                .map(|(word, _, _, two)| ([&time, &of, word], *two)),
         )
         .unwrap();
         let index = CompletionIndex::open(&lexicon, bytes, None).unwrap();

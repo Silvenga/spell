@@ -150,12 +150,16 @@ mod tests {
     #[test]
     fn when_context_varies_by_target_then_each_word_should_use_its_longest_match() {
         let (lexicon, index) = Fixture::new([("history", 100), ("mystery", 1)], []).open();
-        let pair = ["cold", "murder", "history"].map(LookupKey::new);
-        let latest = ["murder", "mystery"].map(LookupKey::new);
-        let bytes = CompletionBuilder::build(&lexicon, [(&latest, 5)], [(&pair, 1)]).unwrap();
+        let [cold, murder, history, mystery] =
+            ["cold", "murder", "history", "mystery"].map(LookupKey::new);
+        let bytes = CompletionBuilder::build(
+            &lexicon,
+            [([&murder, &mystery], 5)],
+            [([&cold, &murder, &history], 1)],
+        )
+        .unwrap();
         let completion = CompletionIndex::open(&lexicon, bytes, None).unwrap();
-        let [history, mystery] =
-            ["history", "mystery"].map(|word| lexicon.id(&LookupKey::new(word)).unwrap());
+        let [history, mystery] = [history, mystery].map(|word| lexicon.id(&word).unwrap());
 
         for (input, expected) in [
             ("murder mistory", [mystery, history]),
@@ -205,9 +209,10 @@ mod tests {
             [],
         )
         .open();
-        let rows = ["bat", "cat", "fat", "mat", "rat"].map(|word| ["a", word].map(LookupKey::new));
-        let bytes =
-            CompletionBuilder::build(&lexicon, rows.iter().zip([2, 1, 1, 1, 1]), []).unwrap();
+        let a = LookupKey::new("a");
+        let words = ["bat", "cat", "fat", "mat", "rat"].map(LookupKey::new);
+        let rows = words.iter().map(|word| [&a, word]).zip([2, 1, 1, 1, 1]);
+        let bytes = CompletionBuilder::build(&lexicon, rows, []).unwrap();
         let completion = CompletionIndex::open(&lexicon, bytes, None).unwrap();
         let query = Query::parse("a kat").unwrap();
         let mut search = CorrectionSearch::new(&lexicon, &index, &query);

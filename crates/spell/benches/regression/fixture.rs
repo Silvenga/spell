@@ -68,8 +68,10 @@ impl Fixture {
         let filming = ["time", "of", "filming"].map(LookupKey::new);
         let completion = CompletionBuilder::build(
             &lexicon,
-            bigrams.iter().map(|(words, count)| (words, *count)),
-            [(&flight, 2), (&filming, 2)],
+            bigrams
+                .iter()
+                .map(|(words, count)| (words.each_ref(), *count)),
+            [(flight.each_ref(), 2), (filming.each_ref(), 2)],
         )?;
         Ok([bytes, correction, completion])
     }

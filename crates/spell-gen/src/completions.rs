@@ -1,24 +1,27 @@
 use crate::sources::Sources;
 use anyhow::{Context, Result};
+use indexmap::IndexMap;
 use spell_db::{CompletionBuilder, Lexicon};
 use spell_text::LookupKey;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::io::BufRead;
 
 pub struct Completions {
-    bigrams: BTreeMap<[LookupKey; 2], u32>,
-    trigrams: BTreeMap<[LookupKey; 3], u32>,
+    tokens: IndexMap<LookupKey, bool>,
+    bigrams: HashMap<[usize; 2], u32>,
+    trigrams: HashMap<[usize; 3], u32>,
 }
 
 impl Completions {
     pub fn read(sentences: impl BufRead, lexicon: &Lexicon) -> Result<Self> {
-        let mut bigrams = BTreeMap::new();
-        let mut trigrams = BTreeMap::new();
+        let mut tokens = IndexMap::new();
+        let mut bigrams = HashMap::new();
+        let mut trigrams = HashMap::new();
 
         for line in sentences.lines() {
             let row = line.context("Cannot read Leipzig sentence")?;
             let mut older = None;
-            let mut latest: Option<LookupKey> = None;
+            let mut latest = None;
 
             for token in Sources::sentence_tokens(&row)? {
                 if !token.continues_phrase() {
@@ -26,15 +29,17 @@ impl Completions {
                     latest = None;
                 }
 
-                let target = token.into_key();
-                if let Some(previous) = &latest
-                    && lexicon.contains(&target)
+                let entry = tokens.entry(token.into_key());
+                let target = entry.index();
+                let in_inventory = *entry.or_insert_with_key(|key| lexicon.contains(key));
+                if let Some(previous) = latest
+                    && in_inventory
                 {
-                    let bigram = [previous.clone(), target.clone()];
+                    let bigram = [previous, target];
                     Self::increment(bigrams.entry(bigram).or_default())?;
 
                     if let Some(first) = older {
-                        let trigram = [first, previous.clone(), target.clone()];
+                        let trigram = [first, previous, target];
                         Self::increment(trigrams.entry(trigram).or_default())?;
                     }
                 }
@@ -43,12 +48,24 @@ impl Completions {
                 latest = Some(target);
             }
         }
-        Ok(Self { bigrams, trigrams })
+        Ok(Self {
+            tokens,
+            bigrams,
+            trigrams,
+        })
     }
 
     pub fn build(self, lexicon: &Lexicon) -> Result<Vec<u8>> {
-        let bigrams = self.bigrams.iter().map(|(keys, count)| (keys, *count));
-        let trigrams = self.trigrams.iter().map(|(keys, count)| (keys, *count));
+        let keys = self.tokens.keys();
+        let resolve = |id: usize| &keys[id];
+        let bigrams = self
+            .bigrams
+            .into_iter()
+            .map(|(ids, count)| (ids.map(resolve), count));
+        let trigrams = self
+            .trigrams
+            .into_iter()
+            .map(|(ids, count)| (ids.map(resolve), count));
         Ok(CompletionBuilder::build(lexicon, bigrams, trigrams)?)
     }
 
@@ -73,24 +90,17 @@ mod tests {
             lexicon::Lexicon::read(b"cat\nruns\nfast\n".as_slice(), io::empty())?.build()?;
         let lexicon = Lexicon::open(inventory, None)?;
         let sentences = "1\tA cat runs fast\n2\tCat runs\n";
+        let [a, cat, runs, fast] = ["a", "cat", "runs", "fast"].map(LookupKey::new);
+        let expected = CompletionBuilder::build(
+            &lexicon,
+            [([&a, &cat], 1), ([&cat, &runs], 2), ([&runs, &fast], 1)],
+            [([&a, &cat, &runs], 1), ([&cat, &runs, &fast], 1)],
+        )?;
 
         let completions = Completions::read(sentences.as_bytes(), &lexicon)?;
 
-        assert_eq!(
-            completions.bigrams,
-            BTreeMap::from([
-                (["a", "cat"].map(LookupKey::new), 1),
-                (["cat", "runs"].map(LookupKey::new), 2),
-                (["runs", "fast"].map(LookupKey::new), 1),
-            ])
-        );
-        assert_eq!(
-            completions.trigrams,
-            BTreeMap::from([
-                (["a", "cat", "runs"].map(LookupKey::new), 1),
-                (["cat", "runs", "fast"].map(LookupKey::new), 1),
-            ])
-        );
+        assert_eq!(completions.tokens.len(), 4);
+        assert_eq!(completions.build(&lexicon)?, expected);
         Ok(())
     }
 
@@ -119,14 +129,22 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None)?;
         let sentences =
             "1\ttime of\n2\tflight\n3\ttime of, flight\n4\ttime of 2 flight\n5\ttime, of flight\n";
+        let [of, flight] = ["of", "flight"].map(LookupKey::new);
+        let expected = CompletionBuilder::build(&lexicon, [([&of, &flight], 1)], [])?;
 
-        let completions = Completions::read(sentences.as_bytes(), &lexicon)?;
+        let bytes = Completions::read(sentences.as_bytes(), &lexicon)?.build(&lexicon)?;
 
-        assert_eq!(
-            completions.bigrams,
-            BTreeMap::from([(["of", "flight"].map(LookupKey::new), 1)])
-        );
-        assert!(completions.trigrams.is_empty());
+        assert_eq!(bytes, expected);
         Ok(())
+    }
+
+    #[test]
+    fn when_a_count_reaches_u32_max_then_increment_should_report_overflow() {
+        let mut count = u32::MAX;
+
+        let error = Completions::increment(&mut count).unwrap_err();
+
+        assert_eq!(error.to_string(), "Continuation count exceeds u32");
+        assert_eq!(count, u32::MAX);
     }
 }

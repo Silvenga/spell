@@ -12,16 +12,33 @@ pub struct CompletionIndex {
 }
 
 impl CompletionIndex {
+    pub const DEFAULT_FIRST_LETTER_CAPACITY: usize = 10;
+
     pub fn open(
         lexicon: &Lexicon,
         bytes: Vec<u8>,
         expected: Option<Sha256Digest>,
     ) -> Result<Self, CompletionError> {
+        Self::open_with_cache_capacity(
+            lexicon,
+            bytes,
+            expected,
+            Self::DEFAULT_FIRST_LETTER_CAPACITY,
+        )
+    }
+
+    /// Cache up to `capacity` ranked IDs per ASCII letter. Zero keeps only the lexical ranges.
+    pub fn open_with_cache_capacity(
+        lexicon: &Lexicon,
+        bytes: Vec<u8>,
+        expected: Option<Sha256Digest>,
+        capacity: usize,
+    ) -> Result<Self, CompletionError> {
         let sections = lexicon.frame().open_completion(bytes, expected)?;
         ContextIndex::new(&sections).validate(lexicon.len())?;
         Ok(Self {
             sections,
-            first_letters: FirstLetterCache::new(lexicon),
+            first_letters: FirstLetterCache::new(lexicon, capacity),
         })
     }
 

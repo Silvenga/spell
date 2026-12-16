@@ -20,6 +20,22 @@ impl Engine {
         correction: Vec<u8>,
         completion: Vec<u8>,
     ) -> Result<Self, BuildError> {
+        Self::new_with_cache_capacity(
+            lexicon,
+            correction,
+            completion,
+            CompletionIndex::DEFAULT_FIRST_LETTER_CAPACITY,
+        )
+    }
+
+    /// Pre-rank up to `capacity` global completions per ASCII letter at startup.
+    /// Zero disables pre-ranking. Larger requests still search the full prefix range.
+    pub fn new_with_cache_capacity(
+        lexicon: Vec<u8>,
+        correction: Vec<u8>,
+        completion: Vec<u8>,
+        capacity: usize,
+    ) -> Result<Self, BuildError> {
         let lexicon =
             Lexicon::open(lexicon, None).map_err(|source| BuildError::InvalidLexicon {
                 source: Box::new(source),
@@ -29,11 +45,11 @@ impl Engine {
                 source: Box::new(source),
             }
         })?;
-        let completion = CompletionIndex::open(&lexicon, completion, None).map_err(|source| {
-            BuildError::InvalidCompletionIndex {
-                source: Box::new(source),
-            }
-        })?;
+        let completion =
+            CompletionIndex::open_with_cache_capacity(&lexicon, completion, None, capacity)
+                .map_err(|source| BuildError::InvalidCompletionIndex {
+                    source: Box::new(source),
+                })?;
         Ok(Self {
             lexicon,
             correction,
@@ -176,6 +192,45 @@ mod tests {
             contexts,
             Err(BuildError::InvalidCompletionIndex { .. })
         ));
+    }
+
+    #[test]
+    fn when_cache_capacity_changes_then_suggestions_and_explanations_should_match_full_ranking() {
+        let words = [
+            "fan", "fast", "field", "fig", "film", "fin", "fit", "flight", "fly", "for", "four",
+            "from",
+        ]
+        .map(LookupKey::new);
+        let bytes = LexiconBuilder::build(words.iter().zip(1..)).unwrap();
+        let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
+        let correction = CorrectionBuilder::build(&lexicon, []).unwrap();
+        let pairs = ["from", "four", "for"].map(|word| ["of", word].map(LookupKey::new));
+        let triple = ["time", "of", "for"].map(LookupKey::new);
+        let completion =
+            CompletionBuilder::build(&lexicon, pairs.iter().zip(1..), [(&triple, 1)]).unwrap();
+        let [uncached, five] = [0, 5].map(|capacity| {
+            Engine::new_with_cache_capacity(
+                bytes.clone(),
+                correction.clone(),
+                completion.clone(),
+                capacity,
+            )
+            .unwrap()
+        });
+        let default = Engine::new(bytes, correction, completion).unwrap();
+
+        for input in ["f", "of f", "Time of F"] {
+            for limit in [0, 1, 5, 6, 7, 10, 11] {
+                let suggestions = uncached.suggest(input, limit);
+                let explanations = uncached.explain(input, limit);
+
+                assert_eq!(suggestions.suggestions().len(), limit);
+                for engine in [&five, &default] {
+                    assert_eq!(engine.suggest(input, limit), suggestions);
+                    assert_eq!(engine.explain(input, limit), explanations);
+                }
+            }
+        }
     }
 
     #[test]

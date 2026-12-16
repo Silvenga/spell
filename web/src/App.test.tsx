@@ -106,19 +106,20 @@ test("When a reply is delayed then old rows should be immediately inactive and e
   act(() => input.focus());
   fireEvent.change(input, { target: { value: "fligt" } });
   respond("", "fligt", ["flight"]);
+  const list = screen.getByRole("listbox");
   fireEvent.keyDown(input, { key: "ArrowDown" });
 
   fireEvent.change(input, { target: { value: "flig" } });
-  fireEvent.click(screen.getByText("flight"));
+  fireEvent.click(list.firstElementChild!);
   fireEvent.keyDown(input, { key: "Enter" });
 
   expect(input.value).toBe("flig");
   expect(screen.queryByRole("option")).toBeNull();
   act(() => vi.advanceTimersByTime(80));
   fireEvent.change(input, { target: { value: "fli" } });
-  expect(screen.queryByText("flight")).not.toBeNull();
+  expect(list.textContent).toBe("flight");
   act(() => vi.advanceTimersByTime(20));
-  expect(screen.queryByText("flight")).toBeNull();
+  expect(list.textContent).toBe("");
 });
 
 test("When navigating then the highlight should move without editing and reset on the next query", () => {

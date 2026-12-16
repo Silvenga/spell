@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Suggestion } from "../../wasm/spell_wasm.js";
+import type { Suggestion, SuggestionResult } from "../../wasm/spell_wasm.js";
 import type { SpellClient } from "../features/spell/spell-client";
 import { useSpell } from "../features/spell/useSpell";
 import { SpellingInput } from "./SpellingInput";
@@ -15,28 +15,28 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [copyFeedback, setCopyFeedback] = useState("");
-  const [previousRows, setPreviousRows] = useState<Suggestion[] | null>(null);
+  const [previousResult, setPreviousResult] = useState<SuggestionResult | null>(null);
   const { snapshot, onEdit, onCompositionStart, onCompositionEnd, onBlur } = useSpell(
     client,
     SUGGESTION_LIMIT,
   );
   const result = snapshot.status === "ready" ? snapshot.result : null;
   const suggestions = result?.suggestions ?? [];
-  const inactiveRows = snapshot.status === "ready" && !result ? previousRows : null;
+  const inactiveResult = snapshot.status === "ready" && !result ? previousResult : null;
   const first = suggestions[0]?.text;
   const suffix = first?.startsWith(value) ? first.slice(value.length) : "";
 
   useEffect(() => {
-    if (!inactiveRows) {
+    if (!inactiveResult) {
       return;
     }
-    const timer = window.setTimeout(() => setPreviousRows(null), ROW_HOLD_MS);
+    const timer = window.setTimeout(() => setPreviousResult(null), ROW_HOLD_MS);
     return () => window.clearTimeout(timer);
-  }, [inactiveRows]);
+  }, [inactiveResult]);
 
   function onValueChange(input: string) {
     if (!input || result) {
-      setPreviousRows(input && suggestions.length > 0 ? suggestions : null);
+      setPreviousResult(input && suggestions.length > 0 ? result : null);
     }
     setCopyFeedback("");
     setValue(input);
@@ -104,7 +104,7 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
             suffix={suffix}
             onComplete={() => replaceFrom(value.length, suffix) != null}
             onCompositionStart={() => {
-              setPreviousRows(null);
+              setPreviousResult(null);
               setCopyFeedback("");
               onCompositionStart();
             }}
@@ -123,16 +123,25 @@ export function SpellingSurface({ client }: { client: SpellClient }) {
         </div>
         <Autocomplete.List
           aria-label="Spelling suggestions"
-          inert={inactiveRows != null}
-          aria-hidden={inactiveRows != null}
+          inert={inactiveResult != null}
+          aria-hidden={inactiveResult != null}
           className="border-line max-h-[min(22rem,48svh)] overflow-y-auto overscroll-contain border-t p-2.5 empty:hidden"
         >
-          {inactiveRows
-            ? inactiveRows.map((suggestion) => (
-                <SuggestionItem key={suggestion.text} suggestion={suggestion} />
+          {inactiveResult
+            ? inactiveResult.suggestions.map((suggestion) => (
+                <SuggestionItem
+                  key={suggestion.text}
+                  suggestion={suggestion}
+                  originalWord={inactiveResult.edit?.originalWord}
+                />
               ))
             : (suggestion: Suggestion) => (
-                <SuggestionItem key={suggestion.text} suggestion={suggestion} onAccept={accept} />
+                <SuggestionItem
+                  key={suggestion.text}
+                  suggestion={suggestion}
+                  originalWord={result?.edit?.originalWord}
+                  onAccept={accept}
+                />
               )}
         </Autocomplete.List>
       </div>

@@ -36,6 +36,10 @@ const FILES: Record<string, string> = {
     "Contexts and their continuations. Spell uses these to match phrases and rank suggestions.",
 };
 
+function formatStartupTime(ms: number) {
+  return `${ms.toFixed(1).replace(/\.0$/, "")} ms`;
+}
+
 export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: DiagnosticsProps) {
   const commit = useRef<HTMLElement>(null);
 
@@ -104,7 +108,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Total
                   </Hint>
                 </dt>
-                <dd>{database.startupMs.toFixed(1)} ms</dd>
+                <dd>{formatStartupTime(database.startupMs)}</dd>
               </div>
               <div>
                 <dt>
@@ -112,7 +116,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Load indexes
                   </Hint>
                 </dt>
-                <dd>{database.indexLoadMs.toFixed(1)} ms</dd>
+                <dd>{formatStartupTime(database.indexLoadMs)}</dd>
               </div>
               <div>
                 <dt>
@@ -120,7 +124,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Initialize WASM
                   </Hint>
                 </dt>
-                <dd>{database.wasmInitMs.toFixed(1)} ms</dd>
+                <dd>{formatStartupTime(database.wasmInitMs)}</dd>
               </div>
               <div>
                 <dt>
@@ -128,7 +132,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Build engine
                   </Hint>
                 </dt>
-                <dd>{database.constructionMs.toFixed(1)} ms</dd>
+                <dd>{formatStartupTime(database.constructionMs)}</dd>
               </div>
             </dl>
           </div>

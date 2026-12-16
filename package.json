@@ -6,6 +6,7 @@
     "generate:indexes": "cargo run --release --locked -p spell-gen -- --cache .cache/spell-gen --output web/public/indexes/en",
     "dev": "pnpm --dir web dev",
     "build": "pnpm --dir web build",
+    "compress": "pnpm --dir web compress",
     "preview": "pnpm --dir web preview",
     "typecheck": "pnpm --dir web typecheck",
     "test": "pnpm --dir web test",

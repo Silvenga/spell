@@ -35,14 +35,11 @@
     background: radial-gradient(ellipse at 50% 0%, var(--color-glow), transparent 67%)
       var(--color-page);
     min-height: 100%;
+    scrollbar-gutter: stable both-edges;
   }
 
   :root[data-appearance="light"] {
     color-scheme: light;
-  }
-
-  :root:has(main[data-nerd-mode]) {
-    scrollbar-gutter: stable;
   }
 
   :root[data-appearance="dark"] {

@@ -15,6 +15,7 @@ pub use build_error::BuildError;
 pub use edit::Edit;
 pub use engine::Engine;
 pub use explained_suggestion::ExplainedSuggestion;
+pub use spell_db::Source;
 pub use spelling::Spelling;
 pub use suggestion::Suggestion;
 pub use suggestion_result::SuggestionResult;

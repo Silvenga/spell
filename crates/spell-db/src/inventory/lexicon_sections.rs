@@ -1,3 +1,4 @@
+use crate::Source;
 use crate::framing::{WriteError, Writer};
 use crate::strings::StringOffset;
 
@@ -8,11 +9,15 @@ pub struct LexiconSections<'a> {
 }
 
 impl LexiconSections<'_> {
-    pub fn write(&self) -> Result<Vec<u8>, WriteError> {
-        Writer::lexicon(&[
-            self.words,
-            self.offsets.as_flattened(),
-            self.counts.as_flattened(),
-        ])
+    pub fn write(&self, language: &str, sources: &[Source]) -> Result<Vec<u8>, WriteError> {
+        Writer::lexicon(
+            &[
+                self.words,
+                self.offsets.as_flattened(),
+                self.counts.as_flattened(),
+            ],
+            language,
+            sources,
+        )
     }
 }

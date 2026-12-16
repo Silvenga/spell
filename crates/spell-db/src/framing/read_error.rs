@@ -3,6 +3,10 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ReadError {
+    #[error("legacy v1 layout without metadata; regenerate the indexes with spell-gen")]
+    LegacyLayout,
+    #[error("index language differs from the lexicon")]
+    LanguageMismatch,
     #[error("truncated artifact")]
     Truncated,
     #[error("invalid SPELLIDX magic")]

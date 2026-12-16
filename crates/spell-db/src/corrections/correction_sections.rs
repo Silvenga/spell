@@ -1,3 +1,4 @@
+use crate::Source;
 use crate::corrections::{EditRecordBytes, PhoneticCodesBytes, PhoneticRecordBytes, TargetStart};
 use crate::framing::{LexiconFrame, WriteError, Writer};
 use crate::inventory::LexicalIdBytes;
@@ -16,7 +17,7 @@ pub struct CorrectionSections<'a> {
 }
 
 impl CorrectionSections<'_> {
-    pub fn write(&self, lexicon: &LexiconFrame) -> Result<Vec<u8>, WriteError> {
+    pub fn write(&self, lexicon: &LexiconFrame, sources: &[Source]) -> Result<Vec<u8>, WriteError> {
         Writer::correction(
             lexicon,
             &[
@@ -30,6 +31,7 @@ impl CorrectionSections<'_> {
                 self.target_starts.as_flattened(),
                 self.target_ids.as_flattened(),
             ],
+            sources,
         )
     }
 }

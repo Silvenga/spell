@@ -4,6 +4,7 @@ mod completion;
 mod corrections;
 mod framing;
 mod inventory;
+mod source;
 mod strings;
 
 #[cfg(feature = "writer")]
@@ -23,6 +24,7 @@ pub use framing::{LayoutError, ReadError};
 #[cfg(feature = "writer")]
 pub use inventory::LexiconBuilder;
 pub use inventory::{LexicalId, LexicalRange, Lexicon, LexiconError};
+pub use source::Source;
 pub use strings::StringTableError;
 
 pub type Sha256Digest = [u8; 32];

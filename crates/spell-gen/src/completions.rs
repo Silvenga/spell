@@ -1,7 +1,7 @@
 use crate::sources::Sources;
 use anyhow::{Context, Result};
 use indexmap::IndexMap;
-use spell_db::{CompletionBuilder, Lexicon};
+use spell_db::{CompletionBuilder, Lexicon, Source};
 use spell_text::LookupKey;
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -66,7 +66,16 @@ impl Completions {
             .trigrams
             .into_iter()
             .map(|(ids, count)| (ids.map(resolve), count));
-        Ok(CompletionBuilder::build(lexicon, bigrams, trigrams)?)
+        Ok(CompletionBuilder::build_with_sources(
+            lexicon,
+            bigrams,
+            trigrams,
+            &[Self::source()],
+        )?)
+    }
+
+    fn source() -> Source {
+        Sources::leipzig("300K", "Two- and three-word phrase counts")
     }
 
     fn increment(count: &mut u32) -> Result<()> {
@@ -91,10 +100,11 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None)?;
         let sentences = "1\tA cat runs fast\n2\tCat runs\n";
         let [a, cat, runs, fast] = ["a", "cat", "runs", "fast"].map(LookupKey::new);
-        let expected = CompletionBuilder::build(
+        let expected = CompletionBuilder::build_with_sources(
             &lexicon,
             [([&a, &cat], 1), ([&cat, &runs], 2), ([&runs, &fast], 1)],
             [([&a, &cat, &runs], 1), ([&cat, &runs, &fast], 1)],
+            &[Completions::source()],
         )?;
 
         let completions = Completions::read(sentences.as_bytes(), &lexicon)?;
@@ -130,7 +140,12 @@ mod tests {
         let sentences =
             "1\ttime of\n2\tflight\n3\ttime of, flight\n4\ttime of 2 flight\n5\ttime, of flight\n";
         let [of, flight] = ["of", "flight"].map(LookupKey::new);
-        let expected = CompletionBuilder::build(&lexicon, [([&of, &flight], 1)], [])?;
+        let expected = CompletionBuilder::build_with_sources(
+            &lexicon,
+            [([&of, &flight], 1)],
+            [],
+            &[Completions::source()],
+        )?;
 
         let bytes = Completions::read(sentences.as_bytes(), &lexicon)?.build(&lexicon)?;
 

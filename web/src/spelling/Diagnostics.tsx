@@ -2,6 +2,7 @@ import { Activity, Database as DatabaseIcon, Files, Timer } from "lucide-react";
 import { memo, useLayoutEffect, useRef } from "react";
 import type { Database, QueryStats } from "../features/spell/spell-protocol";
 import { Hint } from "./Hint";
+import { Sources } from "./Sources";
 
 type DiagnosticsProps = {
   database: Database | undefined;
@@ -145,6 +146,12 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                 </dt>
                 <dd>SPELLIDX v{database.version}</dd>
               </div>
+              <div>
+                <dt>
+                  <Hint text="The language tag stored in the loaded indexes.">Language</Hint>
+                </dt>
+                <dd>{database.language}</dd>
+              </div>
               {database.counts.map(([label, count]) => (
                 <div key={label}>
                   <dt>{COUNTS[label] ? <Hint text={COUNTS[label]}>{label}</Hint> : label}</dt>
@@ -185,6 +192,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
               </tbody>
             </table>
           </div>
+          <Sources sources={database.sources} />
         </>
       )}
     </section>

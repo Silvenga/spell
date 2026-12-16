@@ -2,7 +2,7 @@ use crate::completion::{
     CompletionError, ContextIndex, ContinuationBucket, FirstLetterCache, GlobalCandidates,
 };
 use crate::framing::Sections;
-use crate::{Lexicon, Sha256Digest};
+use crate::{Lexicon, Sha256Digest, Source};
 use spell_text::LookupKey;
 
 #[derive(Debug)]
@@ -40,6 +40,14 @@ impl CompletionIndex {
             sections,
             first_letters: FirstLetterCache::new(lexicon, capacity),
         })
+    }
+
+    pub fn language(&self) -> &str {
+        self.sections.language()
+    }
+
+    pub fn sources(&self) -> &[Source] {
+        self.sections.sources()
     }
 
     pub fn context_count(&self) -> u32 {
@@ -145,17 +153,17 @@ mod tests {
         let inventory = Fixtures::lexicon();
         let lexicon = Lexicon::open(inventory, None).unwrap();
         for (offset, value, expected) in [
-            (148, 0, CompletionError::InvalidAnchor { context: 0, id: 0 }),
-            (156, 3, CompletionError::InvalidAnchor { context: 1, id: 3 }),
-            (156, 1, CompletionError::UnusedAnchor(2)),
-            (156, 0, CompletionError::ContextOrder(0)),
-            (152, 1, CompletionError::OrphanContinuations),
-            (152, 2, CompletionError::InvalidBucket(0)),
-            (164, 3, CompletionError::InvalidBucket(1)),
-            (164, 4, CompletionError::InvalidBucket(1)),
-            (168, 2, CompletionError::InvalidTarget { index: 0, id: 2 }),
-            (176, 0, CompletionError::TargetOrder(1)),
-            (188, 0, CompletionError::ZeroCount(2)),
+            (156, 0, CompletionError::InvalidAnchor { context: 0, id: 0 }),
+            (164, 3, CompletionError::InvalidAnchor { context: 1, id: 3 }),
+            (164, 1, CompletionError::UnusedAnchor(2)),
+            (164, 0, CompletionError::ContextOrder(0)),
+            (160, 1, CompletionError::OrphanContinuations),
+            (160, 2, CompletionError::InvalidBucket(0)),
+            (172, 3, CompletionError::InvalidBucket(1)),
+            (172, 4, CompletionError::InvalidBucket(1)),
+            (176, 2, CompletionError::InvalidTarget { index: 0, id: 2 }),
+            (184, 0, CompletionError::TargetOrder(1)),
+            (196, 0, CompletionError::ZeroCount(2)),
         ] {
             let mut bytes = Fixtures::two_contexts();
             bytes[offset] = value;

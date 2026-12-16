@@ -2,7 +2,7 @@ use crate::corrections::{
     CorrectionError, EditIndex, EditSearch, MisspellingIndex, PhoneticCodes, PhoneticIndex,
 };
 use crate::framing::Sections;
-use crate::{LexicalId, Lexicon, Sha256Digest};
+use crate::{LexicalId, Lexicon, Sha256Digest, Source};
 use spell_text::LookupKey;
 
 #[derive(Debug)]
@@ -23,6 +23,14 @@ impl CorrectionIndex {
         index.phonetics().validate(word_count)?;
         index.misspellings().validate(word_count)?;
         Ok(index)
+    }
+
+    pub fn language(&self) -> &str {
+        self.sections.language()
+    }
+
+    pub fn sources(&self) -> &[Source] {
+        self.sections.sources()
     }
 
     pub fn edit_posting_count(&self) -> u32 {
@@ -126,7 +134,7 @@ mod tests {
     #[test]
     fn when_only_a_unigram_changes_then_open_should_reject_the_stale_index() {
         let mut inventory = Fixtures::lexicon();
-        inventory[128..132].copy_from_slice(&4_u32.to_le_bytes());
+        inventory[136..140].copy_from_slice(&4_u32.to_le_bytes());
         let lexicon = Lexicon::open(inventory, None).unwrap();
         let bytes = Fixtures::correction();
 

@@ -12,26 +12,26 @@ pub struct Fixtures;
 impl Fixtures {
     // Expected file hashes stay fixed so a change to any fixture byte fails verification.
     pub const LEXICON_DIGEST: Sha256Digest = [
-        225, 213, 36, 94, 54, 48, 139, 7, 42, 201, 63, 195, 142, 53, 32, 231, 200, 38, 121, 190,
-        197, 101, 48, 111, 175, 86, 103, 102, 210, 16, 60, 122,
+        226, 112, 33, 11, 30, 127, 94, 8, 186, 208, 182, 146, 218, 47, 167, 211, 209, 152, 168, 79,
+        58, 139, 244, 204, 56, 202, 150, 74, 127, 68, 181, 158,
     ];
     pub const CORRECTION_DIGEST: Sha256Digest = [
-        23, 123, 32, 24, 49, 25, 118, 41, 249, 80, 254, 132, 135, 129, 103, 174, 81, 44, 217, 234,
-        2, 148, 95, 187, 248, 177, 60, 254, 252, 38, 0, 41,
+        216, 2, 87, 112, 194, 172, 184, 33, 27, 11, 35, 9, 107, 62, 231, 47, 155, 163, 121, 84,
+        226, 235, 71, 69, 131, 189, 80, 253, 67, 25, 148, 47,
     ];
     pub const COMPLETION_DIGEST: Sha256Digest = [
-        202, 28, 93, 233, 232, 50, 42, 95, 73, 40, 157, 173, 236, 165, 168, 248, 38, 54, 173, 53,
-        114, 41, 47, 195, 255, 25, 63, 41, 188, 227, 95, 63,
+        45, 54, 45, 145, 191, 211, 184, 15, 255, 138, 132, 46, 131, 50, 174, 188, 55, 202, 203, 97,
+        37, 199, 17, 34, 50, 20, 236, 155, 251, 84, 63, 211,
     ];
 
     pub fn lexicon() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 1, 136, 3],
+            [1, 1, 144, 3],
             [0; 32],
             &[
-                [1, 104, 4, 1], // Concatenated words: "a" + "cat"
-                [2, 112, 3, 4], // Word boundaries in the string table
-                [3, 128, 2, 4], // Unigram counts in lexical ID order
+                [1, 112, 4, 1], // Concatenated words: "a" + "cat"
+                [2, 120, 3, 4], // Word boundaries in the string table
+                [3, 136, 2, 4], // Unigram counts in lexical ID order
             ],
         );
         bytes.extend_from_slice(b"acat");
@@ -44,9 +44,9 @@ impl Fixtures {
 
     pub fn empty_lexicon() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 1, 112, 3],
+            [1, 1, 120, 3],
             [0; 32],
-            &[[1, 104, 0, 1], [2, 104, 1, 4], [3, 112, 0, 4]],
+            &[[1, 112, 0, 1], [2, 112, 1, 4], [3, 120, 0, 4]],
         );
         bytes.extend([0; 8]); // String offset and padding
         bytes
@@ -54,18 +54,18 @@ impl Fixtures {
 
     pub fn correction() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 2, 232, 9],
+            [1, 2, 240, 9],
             Self::LEXICON_DIGEST,
             &[
-                [1, 200, 0, 16], // No edit buckets
-                [2, 200, 0, 4],  // No edit postings
-                [3, 200, 2, 8],  // One absent phonetic code pair per word
-                [4, 216, 0, 8],  // No inverted phonetic buckets
-                [5, 216, 0, 4],  // No phonetic postings
-                [6, 216, 0, 1],  // Empty misspelling string table
-                [7, 216, 1, 4],  // String offsets: [0]
-                [8, 224, 1, 4],  // Target list starts: [0]
-                [9, 232, 0, 4],  // No targets
+                [1, 208, 0, 16], // No edit buckets
+                [2, 208, 0, 4],  // No edit postings
+                [3, 208, 2, 8],  // One absent phonetic code pair per word
+                [4, 224, 0, 8],  // No inverted phonetic buckets
+                [5, 224, 0, 4],  // No phonetic postings
+                [6, 224, 0, 1],  // Empty misspelling string table
+                [7, 224, 1, 4],  // String offsets: [0]
+                [8, 232, 1, 4],  // Target list starts: [0]
+                [9, 240, 0, 4],  // No targets
             ],
         );
         bytes.extend([0; 16]); // Two absent code pairs
@@ -76,13 +76,13 @@ impl Fixtures {
 
     pub fn completion() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 3, 160, 4],
+            [1, 3, 168, 4],
             Self::LEXICON_DIGEST,
             &[
-                [1, 120, 2, 1],  // Anchor "of" (token ID 1)
-                [2, 128, 2, 4],  // Anchor byte offsets
-                [3, 136, 1, 12], // One single-token context
-                [4, 152, 1, 8],  // One continuation: "cat" (lexical ID 1)
+                [1, 128, 2, 1],  // Anchor "of" (token ID 1)
+                [2, 136, 2, 4],  // Anchor byte offsets
+                [3, 144, 1, 12], // One single-token context
+                [4, 160, 1, 8],  // One continuation: "cat" (lexical ID 1)
             ],
         );
         bytes.extend_from_slice(b"of");
@@ -97,13 +97,13 @@ impl Fixtures {
 
     pub fn empty_completion() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 3, 128, 4],
+            [1, 3, 136, 4],
             Self::LEXICON_DIGEST,
             &[
-                [1, 120, 0, 1],
-                [2, 120, 1, 4],
-                [3, 128, 0, 12],
-                [4, 128, 0, 8],
+                [1, 128, 0, 1],
+                [2, 128, 1, 4],
+                [3, 136, 0, 12],
+                [4, 136, 0, 8],
             ],
         );
         bytes.extend([0; 8]); // String offset and padding
@@ -112,13 +112,13 @@ impl Fixtures {
 
     pub fn two_contexts() -> Vec<u8> {
         let mut bytes = Self::header(
-            [1, 3, 192, 4],
+            [1, 3, 200, 4],
             Self::LEXICON_DIGEST,
             &[
-                [1, 120, 6, 1],
-                [2, 128, 3, 4],
-                [3, 144, 2, 12],
-                [4, 168, 3, 8],
+                [1, 128, 6, 1],
+                [2, 136, 3, 4],
+                [3, 152, 2, 12],
+                [4, 176, 3, 8],
             ],
         );
         bytes.extend_from_slice(b"oftime");
@@ -135,6 +135,7 @@ impl Fixtures {
         let mut bytes = b"SPELLIDX".to_vec();
         bytes.extend(fields.into_iter().flat_map(u32::to_le_bytes));
         bytes.extend(digest);
+        bytes.extend(*b"und\0\0\0\0\0");
         bytes.extend(
             directory
                 .iter()

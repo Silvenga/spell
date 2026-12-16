@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use spell_db::Source;
 use spell_text::Tokenizer;
 use std::fs::File;
 use std::io::BufReader;
@@ -12,6 +13,23 @@ pub struct Sources {
 }
 
 impl Sources {
+    pub fn leipzig(sample: &str, purpose: &str) -> Source {
+        Source {
+            name: "Leipzig Corpora Collection".into(),
+            purpose: purpose.into(),
+            version: format!("English Wikipedia 2016, {sample}"),
+            url: format!(
+                "https://downloads.wortschatz-leipzig.de/corpora/eng_wikipedia_2016_{sample}.tar.gz"
+            ),
+            attribution:
+                "English Wikipedia contributors. D. Goldhahn, T. Eckart, and U. Quasthoff (2012)."
+                    .into(),
+            license: "CC BY 4.0".into(),
+            license_url: "https://creativecommons.org/licenses/by/4.0/".into(),
+            revisions: Vec::new(),
+        }
+    }
+
     pub fn open(directory: &Path) -> Result<Self> {
         let open = |name: &str| {
             let path = directory.join(name);

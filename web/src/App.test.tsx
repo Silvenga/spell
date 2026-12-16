@@ -131,6 +131,50 @@ test("When switching off with #nerd then Settings should remove the override and
   expect(localStorage.getItem("nerdMode")).toBe("false");
 });
 
+test("When inspecting a different database then Nerd Mode should use its language and source links", async () => {
+  const source = {
+    name: "Sample dictionary",
+    purpose: "Inventory",
+    version: "2026",
+    url: "https://example.org/dictionary",
+    attribution: "Example authors",
+    license: "Sample license",
+    licenseUrl: "https://example.org/license",
+    revisions: ["https://example.org/revision/42"],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+
+  act(() =>
+    worker.onmessage({
+      data: {
+        type: "database",
+        database: {
+          version: 1,
+          language: "fr",
+          sources: [["lexicon", [source]]],
+          counts: [],
+          files: [],
+          startupMs: 1,
+          indexLoadMs: 1,
+          wasmInitMs: 1,
+          constructionMs: 1,
+        },
+      },
+    }),
+  );
+  fireEvent.click(screen.getByText("Sources"));
+  fireEvent.click(screen.getByText("Revision links"));
+
+  expect(screen.getByText("fr", { selector: "dd" })).toBeDefined();
+  expect(screen.getByRole("link", { name: source.name }).getAttribute("href")).toBe(source.url);
+  expect(screen.getByRole("link", { name: source.license }).getAttribute("href")).toBe(
+    source.licenseUrl,
+  );
+  expect(screen.getByRole("link", { name: "42" }).getAttribute("href")).toBe(source.revisions[0]);
+  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith("inspect");
+});
+
 test("When storage is blocked then Nerd Mode should start off and still work for the page", async () => {
   cleanup();
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

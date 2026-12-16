@@ -3,7 +3,7 @@ use crate::completion::{
     ContinuationRecordBytes,
 };
 use crate::strings::StringTableBuilder;
-use crate::{BuildError, LexicalId, Lexicon};
+use crate::{BuildError, LexicalId, Lexicon, Source};
 use spell_text::LookupKey;
 use std::collections::BTreeMap;
 
@@ -21,6 +21,15 @@ impl CompletionBuilder {
         lexicon: &Lexicon,
         bigrams: impl IntoIterator<Item = ([&'a LookupKey; 2], u32)>,
         trigrams: impl IntoIterator<Item = ([&'a LookupKey; 3], u32)>,
+    ) -> Result<Vec<u8>, BuildError> {
+        Self::build_with_sources(lexicon, bigrams, trigrams, &[])
+    }
+
+    pub fn build_with_sources<'a>(
+        lexicon: &Lexicon,
+        bigrams: impl IntoIterator<Item = ([&'a LookupKey; 2], u32)>,
+        trigrams: impl IntoIterator<Item = ([&'a LookupKey; 3], u32)>,
+        sources: &[Source],
     ) -> Result<Vec<u8>, BuildError> {
         let bigrams = bigrams
             .into_iter()
@@ -80,7 +89,7 @@ impl CompletionBuilder {
             contexts: &builder.contexts,
             continuations: &builder.continuations,
         };
-        Ok(sections.write(lexicon.frame())?)
+        Ok(sections.write(lexicon.frame(), sources)?)
     }
 
     fn add_bucket(&mut self, older: u32, latest: u32, rows: &[Row]) -> Result<(), BuildError> {

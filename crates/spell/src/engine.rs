@@ -2,7 +2,7 @@ use crate::completion::Completer;
 use crate::corrections::CorrectionSearch;
 use crate::query::Query;
 use crate::suggestion_ranking::{Selection, SuggestionRanking};
-use crate::{BuildError, ExplainedSuggestion, Suggestion, SuggestionResult};
+use crate::{BuildError, ExplainedSuggestion, Source, Suggestion, SuggestionResult};
 use spell_db::{CompletionIndex, CorrectionIndex, Lexicon};
 
 pub struct Engine {
@@ -55,6 +55,18 @@ impl Engine {
             correction,
             completion,
         })
+    }
+
+    pub fn language(&self) -> &str {
+        self.lexicon.language()
+    }
+
+    pub fn index_sources(&self) -> [(&'static str, &[Source]); 3] {
+        [
+            ("lexicon", self.lexicon.sources()),
+            ("correction", self.correction.sources()),
+            ("completion", self.completion.sources()),
+        ]
     }
 
     /// Display labels and counts from the loaded, validated indexes.

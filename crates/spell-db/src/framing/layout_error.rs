@@ -3,6 +3,10 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum LayoutError {
+    #[error("invalid index language tag")]
+    InvalidLanguage,
+    #[error("invalid index source metadata")]
+    InvalidSources,
     #[error("a lexicon must have a zero-filled digest field")]
     NonzeroLexiconDigest,
     #[error("{kind:?} requires {expected} sections, got {actual}")]

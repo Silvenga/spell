@@ -1,6 +1,6 @@
 use crate::sources::Sources;
 use anyhow::{Context, Result, ensure};
-use spell_db::LexiconBuilder;
+use spell_db::{LexiconBuilder, Source};
 use spell_text::LookupKey;
 use std::collections::BTreeMap;
 use std::io::BufRead;
@@ -35,7 +35,22 @@ impl Lexicon {
 
     pub fn build(self) -> Result<Vec<u8>> {
         let entries = self.counts.iter().map(|(key, count)| (key, *count));
-        Ok(LexiconBuilder::build(entries)?)
+        let inventory = Source {
+            name: "English Speller Database (ESDB)".into(),
+            purpose: "Spelling inventory".into(),
+            version: "2026.02.25, US English, size 60".into(),
+            url: "https://downloads.sourceforge.net/project/wordlist/speller/2026.02.25/wordlist-en_US-2026.02.25.zip".into(),
+            attribution: "Copyright 2000-2026 by Kevin Atkinson. See README_en_US.txt for full credits.".into(),
+            license: "Permission notice".into(),
+            license_url: "https://github.com/en-wl/wordlist-diff/blob/71d7dd07676edb60ade43552e10b41314b7e9287/Copyright".into(),
+            revisions: Vec::new(),
+        };
+        let frequencies = Sources::leipzig("100K", "Word frequencies");
+        Ok(LexiconBuilder::build_with_sources(
+            entries,
+            "en",
+            &[inventory, frequencies],
+        )?)
     }
 }
 

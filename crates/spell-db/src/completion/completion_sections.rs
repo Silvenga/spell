@@ -1,3 +1,5 @@
+#[cfg(feature = "writer")]
+use crate::Source;
 use crate::completion::{ContextRecordBytes, ContinuationRecordBytes};
 use crate::framing::Sections;
 #[cfg(feature = "writer")]
@@ -22,7 +24,7 @@ impl<'a> CompletionSections<'a> {
     }
 
     #[cfg(feature = "writer")]
-    pub fn write(&self, lexicon: &LexiconFrame) -> Result<Vec<u8>, WriteError> {
+    pub fn write(&self, lexicon: &LexiconFrame, sources: &[Source]) -> Result<Vec<u8>, WriteError> {
         Writer::completion(
             lexicon,
             &[
@@ -31,6 +33,7 @@ impl<'a> CompletionSections<'a> {
                 self.contexts.as_flattened(),
                 self.continuations.as_flattened(),
             ],
+            sources,
         )
     }
 }

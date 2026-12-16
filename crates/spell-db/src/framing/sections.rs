@@ -1,11 +1,12 @@
-use crate::Sha256Digest;
 use crate::framing::{ArtifactKind, DirectoryEntry, Layout, ReadError, SectionId};
+use crate::{Sha256Digest, Source};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
 pub struct Sections {
     bytes: Vec<u8>,
     layout: Layout,
+    sources: Vec<Source>,
 }
 
 impl Sections {
@@ -15,7 +16,22 @@ impl Sections {
         lexicon_digest: Sha256Digest,
     ) -> Result<Self, ReadError> {
         let layout = Layout::read(&bytes, kind, lexicon_digest)?;
-        Ok(Self { bytes, layout })
+        let start = Layout::sources_start(kind)? as usize;
+        let end = start + layout.header().sources_len as usize;
+        let sources = Source::read(&bytes[start..end])?;
+        Ok(Self {
+            bytes,
+            layout,
+            sources,
+        })
+    }
+
+    pub fn language(&self) -> &str {
+        &self.layout.header().language
+    }
+
+    pub fn sources(&self) -> &[Source] {
+        &self.sources
     }
 
     pub fn verify_digest(&self, expected: Option<Sha256Digest>) -> Result<Sha256Digest, ReadError> {
@@ -71,8 +87,8 @@ mod tests {
     #[test]
     fn when_a_directory_is_cut_despite_a_matching_length_then_read_should_return_truncated() {
         let mut bytes = Fixtures::lexicon();
-        bytes.truncate(103);
-        bytes[16..20].copy_from_slice(&103_u32.to_le_bytes());
+        bytes.truncate(111);
+        bytes[16..20].copy_from_slice(&111_u32.to_le_bytes());
 
         let error = read_lexicon(bytes).unwrap_err();
 
@@ -81,7 +97,7 @@ mod tests {
 
     #[test]
     fn when_bytes_are_appended_then_read_should_reject_even_an_adjusted_length() {
-        for declared in [136_u32, 137] {
+        for declared in [144_u32, 145] {
             let mut bytes = Fixtures::lexicon();
             bytes.push(0);
             bytes[16..20].copy_from_slice(&declared.to_le_bytes());
@@ -91,8 +107,8 @@ mod tests {
             assert_eq!(
                 error,
                 ReadError::LengthMismatch {
-                    expected: 136,
-                    actual: 137
+                    expected: 144,
+                    actual: 145
                 }
             );
         }
@@ -101,7 +117,7 @@ mod tests {
     #[test]
     fn when_a_directory_entry_is_noncanonical_then_read_should_reject_it() {
         // Second entry: duplicate ID, overlap, misalignment, gap, or incorrect width.
-        for (offset, value) in [(72, 1_u32), (76, 104), (76, 109), (76, 120), (84, 8)] {
+        for (offset, value) in [(80, 1_u32), (84, 112), (84, 117), (84, 128), (92, 8)] {
             let mut bytes = Fixtures::lexicon();
             bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 
@@ -117,7 +133,7 @@ mod tests {
     #[test]
     fn when_the_element_product_overflows_then_read_should_reject_it_before_slicing() {
         let mut bytes = Fixtures::lexicon();
-        bytes[80..84].copy_from_slice(&0x4000_0003_u32.to_le_bytes());
+        bytes[88..92].copy_from_slice(&0x4000_0003_u32.to_le_bytes());
 
         let error = read_lexicon(bytes).unwrap_err();
 
@@ -127,7 +143,7 @@ mod tests {
     #[test]
     fn when_padding_is_nonzero_then_read_should_reject_it() {
         let mut bytes = Fixtures::lexicon();
-        bytes[111] = 1;
+        bytes[119] = 1;
 
         let error = read_lexicon(bytes).unwrap_err();
 

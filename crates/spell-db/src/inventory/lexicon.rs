@@ -1,7 +1,7 @@
-use crate::Sha256Digest;
 use crate::framing::LexiconFrame;
 use crate::inventory::{LexicalId, LexicalRange, LexiconError};
 use crate::strings::StringTable;
+use crate::{Sha256Digest, Source};
 use spell_text::LookupKey;
 
 #[derive(Debug)]
@@ -26,6 +26,14 @@ impl Lexicon {
 
     pub fn digest(&self) -> Sha256Digest {
         self.frame.digest()
+    }
+
+    pub fn language(&self) -> &str {
+        self.frame.sections().language()
+    }
+
+    pub fn sources(&self) -> &[Source] {
+        self.frame.sections().sources()
     }
 
     pub fn len(&self) -> usize {
@@ -113,7 +121,7 @@ mod tests {
     #[test]
     fn when_a_word_has_no_observations_then_it_should_still_be_a_member() {
         let mut bytes = Fixtures::lexicon();
-        bytes[128..132].copy_from_slice(&0_u32.to_le_bytes());
+        bytes[136..140].copy_from_slice(&0_u32.to_le_bytes());
         let known = LookupKey::new("a");
         let missing = LookupKey::new("dog");
 
@@ -156,9 +164,9 @@ mod tests {
     #[test]
     fn when_a_count_is_missing_from_a_valid_frame_then_open_should_reject_it() {
         let mut bytes = Fixtures::lexicon();
-        bytes.truncate(132);
-        bytes[16..20].copy_from_slice(&132_u32.to_le_bytes());
-        bytes[96..100].copy_from_slice(&1_u32.to_le_bytes());
+        bytes.truncate(140);
+        bytes[16..20].copy_from_slice(&140_u32.to_le_bytes());
+        bytes[104..108].copy_from_slice(&1_u32.to_le_bytes());
 
         let error = Lexicon::open(bytes, None).unwrap_err();
 

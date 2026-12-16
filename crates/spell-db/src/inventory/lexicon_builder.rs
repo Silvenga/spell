@@ -1,6 +1,6 @@
-use crate::BuildError;
 use crate::inventory::LexiconSections;
 use crate::strings::StringTableBuilder;
+use crate::{BuildError, Source};
 use spell_text::LookupKey;
 
 pub struct LexiconBuilder;
@@ -8,6 +8,14 @@ pub struct LexiconBuilder;
 impl LexiconBuilder {
     pub fn build<'a>(
         entries: impl IntoIterator<Item = (&'a LookupKey, u32)>,
+    ) -> Result<Vec<u8>, BuildError> {
+        Self::build_with_sources(entries, "und", &[])
+    }
+
+    pub fn build_with_sources<'a>(
+        entries: impl IntoIterator<Item = (&'a LookupKey, u32)>,
+        language: &str,
+        sources: &[Source],
     ) -> Result<Vec<u8>, BuildError> {
         let entries = entries.into_iter();
         let minimum = entries.size_hint().0;
@@ -33,7 +41,7 @@ impl LexiconBuilder {
             offsets: words.offsets(),
             counts: &counts,
         };
-        Ok(sections.write()?)
+        Ok(sections.write(language, sources)?)
     }
 }
 

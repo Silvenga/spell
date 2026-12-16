@@ -1,7 +1,7 @@
 use crate::corrections::{
     CorrectionSections, EditIndexBuilder, MisspellingIndexBuilder, PhoneticIndexBuilder,
 };
-use crate::{BuildError, Lexicon};
+use crate::{BuildError, Lexicon, Source};
 use spell_text::LookupKey;
 
 pub struct CorrectionBuilder;
@@ -11,6 +11,14 @@ impl CorrectionBuilder {
     pub fn build<'a>(
         lexicon: &Lexicon,
         pairs: impl IntoIterator<Item = (&'a LookupKey, &'a LookupKey)>,
+    ) -> Result<Vec<u8>, BuildError> {
+        Self::build_with_sources(lexicon, pairs, &[])
+    }
+
+    pub fn build_with_sources<'a>(
+        lexicon: &Lexicon,
+        pairs: impl IntoIterator<Item = (&'a LookupKey, &'a LookupKey)>,
+        sources: &[Source],
     ) -> Result<Vec<u8>, BuildError> {
         let edits = EditIndexBuilder::build(lexicon)?;
         let phonetics = PhoneticIndexBuilder::build(lexicon)?;
@@ -26,7 +34,7 @@ impl CorrectionBuilder {
             target_starts: misspellings.starts(),
             target_ids: misspellings.targets(),
         };
-        Ok(sections.write(lexicon.frame())?)
+        Ok(sections.write(lexicon.frame(), sources)?)
     }
 }
 

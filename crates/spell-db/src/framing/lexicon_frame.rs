@@ -45,6 +45,9 @@ impl LexiconFrame {
         expected: Option<Sha256Digest>,
     ) -> Result<Sections, ReadError> {
         let sections = Sections::read(bytes, kind, self.digest)?;
+        if sections.language() != self.sections.language() {
+            return Err(ReadError::LanguageMismatch);
+        }
         if expected.is_some() {
             sections.verify_digest(expected)?;
         }
@@ -60,8 +63,8 @@ mod tests {
     #[test]
     fn when_opening_a_lexicon_then_sections_should_reuse_the_input_allocation() {
         let bytes = Fixtures::lexicon();
-        let offsets = bytes[112..124].as_ptr();
-        let frequencies = bytes[128..136].as_ptr();
+        let offsets = bytes[120..132].as_ptr();
+        let frequencies = bytes[136..144].as_ptr();
 
         let frame = LexiconFrame::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
         let counts = frame.sections().records::<4>(3).unwrap();
@@ -80,7 +83,7 @@ mod tests {
         let lexicon = Fixtures::lexicon();
         let frame = LexiconFrame::open(lexicon, None).unwrap();
         let bytes = Fixtures::correction();
-        let codes = bytes[200..216].as_ptr();
+        let codes = bytes[208..224].as_ptr();
 
         let sections = frame
             .open_correction(bytes, Some(Fixtures::CORRECTION_DIGEST))
@@ -95,7 +98,7 @@ mod tests {
     #[test]
     fn when_opening_completion_then_sections_should_reuse_the_index_allocation() {
         let bytes = Fixtures::completion();
-        let continuations = bytes[152..160].as_ptr();
+        let continuations = bytes[160..168].as_ptr();
 
         let sections = {
             let lexicon = Fixtures::lexicon();
@@ -112,7 +115,7 @@ mod tests {
     #[test]
     fn when_only_a_unigram_count_changes_then_both_indexes_should_be_rejected() {
         let mut lexicon = Fixtures::lexicon();
-        lexicon[132] = 8;
+        lexicon[140] = 8;
         let frame = LexiconFrame::open(lexicon, None).unwrap();
 
         let correction = frame
@@ -132,7 +135,7 @@ mod tests {
         let frame = LexiconFrame::open(lexicon, None).unwrap();
         let mut completion = Fixtures::completion();
         // Change the continuation count while preserving the directory and lexicon binding.
-        completion[156..160].copy_from_slice(&6_u32.to_le_bytes());
+        completion[164..168].copy_from_slice(&6_u32.to_le_bytes());
 
         let bound = frame.open_completion(completion.clone(), None);
         let verified = frame.open_completion(completion, Some(Fixtures::COMPLETION_DIGEST));

@@ -11,9 +11,39 @@ extern "C" {
 }
 
 #[derive(Serialize, Tsify)]
-pub struct DatabaseStats {
+pub struct DatabaseStats<'a> {
     version: u32,
+    language: &'a str,
+    sources: Vec<(&'static str, Vec<DatabaseSource<'a>>)>,
     counts: Vec<(&'static str, usize)>,
+}
+
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSource<'a> {
+    name: &'a str,
+    purpose: &'a str,
+    version: &'a str,
+    url: &'a str,
+    attribution: &'a str,
+    license: &'a str,
+    license_url: &'a str,
+    revisions: &'a [String],
+}
+
+impl<'a> From<&'a spell::Source> for DatabaseSource<'a> {
+    fn from(source: &'a spell::Source) -> Self {
+        Self {
+            name: &source.name,
+            purpose: &source.purpose,
+            version: &source.version,
+            url: &source.url,
+            attribution: &source.attribution,
+            license: &source.license,
+            license_url: &source.license_url,
+            revisions: &source.revisions,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -56,9 +86,16 @@ impl Engine {
         Ok(SuggestionResult::explained(&result, elapsed).into_js()?)
     }
 
-    pub fn statistics(&self) -> Result<<DatabaseStats as Tsify>::JsType, JsError> {
+    pub fn statistics(&self) -> Result<<DatabaseStats<'static> as Tsify>::JsType, JsError> {
         let stats = DatabaseStats {
             version: spell::Engine::FORMAT_VERSION,
+            language: self.engine.language(),
+            sources: self
+                .engine
+                .index_sources()
+                .into_iter()
+                .map(|(kind, sources)| (kind, sources.iter().map(DatabaseSource::from).collect()))
+                .collect(),
             counts: self.engine.index_counts().into(),
         };
         Ok(stats.into_js()?)

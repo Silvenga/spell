@@ -72,21 +72,21 @@ mod tests {
     #[test]
     fn when_a_directory_entry_matches_then_read_should_return_the_checked_entry() {
         let bytes = Fixtures::lexicon();
-        let mut reader = ByteReader::new(&bytes[72..88]);
+        let mut reader = ByteReader::new(&bytes[80..96]);
 
-        let entry = DirectoryEntry::read(&mut reader, 2, 4, 108).unwrap();
+        let entry = DirectoryEntry::read(&mut reader, 2, 4, 116).unwrap();
 
-        assert_eq!(entry.offset, 112);
-        assert_eq!(entry.end(), 124);
+        assert_eq!(entry.offset, 120);
+        assert_eq!(entry.end(), 132);
     }
 
     #[test]
     fn when_a_directory_width_is_wrong_then_read_should_reject_the_entry() {
         let mut bytes = Fixtures::lexicon();
-        bytes[84] = 8;
-        let mut reader = ByteReader::new(&bytes[72..88]);
+        bytes[92] = 8;
+        let mut reader = ByteReader::new(&bytes[80..96]);
 
-        let result = DirectoryEntry::read(&mut reader, 2, 4, 108);
+        let result = DirectoryEntry::read(&mut reader, 2, 4, 116);
 
         assert_eq!(
             result,

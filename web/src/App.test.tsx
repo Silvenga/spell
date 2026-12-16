@@ -41,6 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   localStorage.clear();
+  history.replaceState(null, "", "/");
 });
 
 function respond(precedingText: string, originalWord: string, words: string[]) {
@@ -82,6 +83,52 @@ test("When Nerd Mode is enabled then the app should restore it on the next visit
   expect(worker.postMessage).toHaveBeenLastCalledWith(
     expect.objectContaining({ input: "mistory", explain: true }),
   );
+});
+
+test("When Spell opens with #nerd then it should enable diagnostics without saving a preference", async () => {
+  cleanup();
+  history.replaceState(null, "", "#nerd");
+
+  render(<App client={new SpellClient()} />);
+  act(() => worker.onmessage({ data: { type: "ready" } }));
+
+  expect(screen.getByRole("region", { name: "Diagnostics" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect((await screen.findByRole("menuitemcheckbox")).getAttribute("aria-checked")).toBe("true");
+  expect(localStorage.getItem("nerdMode")).toBeNull();
+});
+
+test("When navigating into and out of #nerd then the app should preserve the input and preference", () => {
+  const input = screen.getByRole<HTMLInputElement>("combobox");
+  fireEvent.change(input, { target: { value: "mistory" } });
+
+  history.replaceState(null, "", "#nerd");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(screen.getByRole("region", { name: "Diagnostics" })).toBeDefined();
+
+  history.replaceState(null, "", "#other");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(screen.queryByRole("region", { name: "Diagnostics" })).toBeNull();
+  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("mistory");
+  expect(localStorage.getItem("nerdMode")).toBeNull();
+});
+
+test("When switching off with #nerd then Settings should remove the override and save the choice", async () => {
+  cleanup();
+  localStorage.setItem("nerdMode", "true");
+  history.replaceState(null, "", "/?source=bookmark#nerd");
+  const historyLength = history.length;
+  render(<App client={new SpellClient()} />);
+  act(() => worker.onmessage({ data: { type: "ready" } }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+
+  expect(location.hash).toBe("");
+  expect(location.search).toBe("?source=bookmark");
+  expect(history.length).toBe(historyLength);
+  expect(screen.queryByRole("region", { name: "Diagnostics" })).toBeNull();
+  expect(localStorage.getItem("nerdMode")).toBe("false");
 });
 
 test("When storage is blocked then Nerd Mode should start off and still work for the page", async () => {

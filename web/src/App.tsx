@@ -5,21 +5,41 @@ import { SettingsButton } from "./SettingsButton";
 import mark from "./spell.svg";
 import { SpellingSurface } from "./spelling/SpellingSurface";
 
+function hasNerdFragment() {
+  return window.location.hash === "#nerd";
+}
+
 export function App({ client }: { client: SpellClient }) {
-  const [nerdMode, setNerdMode] = useState(() => {
+  const [nerdPreference, setNerdPreference] = useState(() => {
     try {
       return localStorage.getItem("nerdMode") === "true";
     } catch {
       return false;
     }
   });
+  const [nerdOverride, setNerdOverride] = useState(hasNerdFragment);
+  const nerdMode = nerdPreference || nerdOverride;
+
+  useLayoutEffect(() => {
+    function onHashChange() {
+      setNerdOverride(hasNerdFragment());
+    }
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   useLayoutEffect(() => {
     client.setNerdMode(nerdMode);
   }, [client, nerdMode]);
 
   function changeNerdMode(enabled: boolean) {
-    setNerdMode(enabled);
+    if (!enabled && nerdOverride) {
+      const url = new URL(window.location.href);
+      url.hash = "";
+      history.replaceState(history.state, "", url);
+      setNerdOverride(false);
+    }
+    setNerdPreference(enabled);
     try {
       localStorage.setItem("nerdMode", String(enabled));
     } catch {

@@ -8,6 +8,7 @@ export type SuggestRequest = {
 
 export type WorkerResponse =
   | { type: "ready" }
+  | { type: "indexes-saved" }
   | { type: "error"; message: string }
   | { type: "result"; revision: number; result: SuggestionResult };
 

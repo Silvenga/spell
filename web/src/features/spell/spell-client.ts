@@ -74,6 +74,11 @@ export class SpellClient {
     }
     const { revision } = this.snapshot;
     switch (response.type) {
+      case "indexes-saved":
+        if ("serviceWorker" in navigator) {
+          void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+        }
+        return;
       case "error":
         this.fail(response.message);
         return;

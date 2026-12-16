@@ -10,7 +10,7 @@ function reportError(error: unknown) {
 }
 
 try {
-  const engine = await loadEngine();
+  const { engine, saved } = await loadEngine();
   self.onmessage = ({ data }: MessageEvent<SuggestRequest>) => {
     const { revision, input, limit } = data;
     try {
@@ -20,6 +20,9 @@ try {
     }
   };
   send({ type: "ready" });
+  if (saved) {
+    void saved.then(() => send({ type: "indexes-saved" })).catch(() => undefined);
+  }
 } catch (error) {
   reportError(error);
 }

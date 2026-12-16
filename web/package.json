@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "pnpm typecheck && vite build && pnpm compress",
+    "build": "pnpm typecheck && vite build && node scripts/build-service-worker.ts && pnpm compress",
     "compress": "node scripts/compress.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

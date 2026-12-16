@@ -1,5 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { AudioLines, LoaderCircle, Search, Volume2, X } from "lucide-react";
+import { AudioLines, LoaderCircle, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Suggestion, SuggestionResult } from "../../wasm/spell_wasm.js";
 import type { SpellClient } from "../features/spell/spell-client";
@@ -106,7 +106,6 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
     >
       <div className="spelling-surface border-line bg-paper shadow-surface has-[input:focus]:border-accent has-[input:focus]:ring-accent/10 rounded-3xl border has-[input:focus]:ring-4 motion-safe:transition-colors forced-colors:has-[input:focus]:outline-2">
         <div className="mobile:h-[4.15rem] mobile:pr-12 relative flex h-20 items-center pr-16 pl-(--text-inset)">
-          <Search className="text-accent mobile:left-4 mobile:size-[1.15rem] absolute left-6 size-6" />
           <SpellingInput
             inputRef={inputRef}
             edit={result?.edit ?? null}

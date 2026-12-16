@@ -60,7 +60,7 @@
 @layer components {
   .spelling-surface {
     --row-height: 3.75rem;
-    --text-inset: 4.125rem;
+    --text-inset: 1.5rem;
     --list-inset: 0.625rem;
     @apply text-3xl/normal font-medium;
     font-kerning: none;
@@ -68,7 +68,7 @@
 
     @variant mobile {
       --row-height: 3.25rem;
-      --text-inset: 2.775rem;
+      --text-inset: 1rem;
       font-size: clamp(1.125rem, 6vw, 1.6rem);
     }
   }

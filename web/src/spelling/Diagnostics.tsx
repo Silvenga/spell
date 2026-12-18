@@ -20,7 +20,7 @@ const COUNTS: Record<string, string> = {
   "Phonetic postings":
     "Links from phonetic codes to words. Spell uses these to find suggestions with a shared sound.",
   "Misspelling pairs":
-    "Distinct links from known misspellings to their corrections. These produce the Mapped cue.",
+    "Each pair links a spelling to one possible correction. A spelling can have several corrections.",
   Contexts:
     "Distinct sequences of one or two preceding words that Spell can use to look up a phrase.",
   Continuations:
@@ -31,7 +31,7 @@ const FILES: Record<string, string> = {
   lexicon:
     "The dictionary of words and their frequencies. The other indexes refer to these words by number.",
   correction:
-    "Spelling patterns, phonetic codes, and known misspelling pairs used to find corrections.",
+    "Spelling patterns, phonetic codes, and curated spelling pairs used to find corrections.",
   completion:
     "Contexts and their continuations. Spell uses these to match phrases and rank suggestions.",
 };

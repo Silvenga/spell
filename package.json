@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "generate:indexes": "cargo run --release --locked -p spell-gen -- --cache .cache/spell-gen --output web/public/indexes/en",
+    "generate:spelling-pairs": "node web/scripts/spelling-pairs.ts",
     "dev": "pnpm --dir web dev",
     "build": "pnpm --dir web build",
     "compress": "pnpm --dir web compress",

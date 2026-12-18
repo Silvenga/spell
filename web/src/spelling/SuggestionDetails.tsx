@@ -8,7 +8,7 @@ const RANKINGS: Record<string, string> = {
   "Context-aware fuzzy":
     "Spell compared your input with both the whole word and its prefix. A matching phrase reduces the edit cost.",
   "Conventional correction":
-    "Spell compared whole words using known misspellings, edit distance, shared sound, and frequency. This ranking does not use phrase context.",
+    "Spell compared whole words using curated spelling pairs, edit distance, shared sound, and frequency. This ranking does not use phrase context.",
 };
 
 const EVIDENCE: Record<string, string> = {
@@ -20,7 +20,7 @@ const EVIDENCE: Record<string, string> = {
   "Shared sound":
     "The Sound cue means the input and suggestion share a phonetic code. They may sound alike even when their spelling differs.",
   "Mapped misspelling":
-    "The Mapped cue means the dictionary lists your input as a known misspelling of this word.",
+    "Mapped means the dictionary lists this word as a possible correction for what you typed. Spell gives these matches priority when ranking corrections.",
   "Word distance":
     "The number of edits needed to turn the input word into the suggestion. Adding, deleting, or replacing a letter costs one edit, as does swapping two adjacent letters.",
   "Prefix distance":

@@ -16,8 +16,12 @@ Spell normalizes and tokenizes each sentence separately. It counts words in the 
 
 D. Goldhahn, T. Eckart, and U. Quasthoff. [Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200 Languages](https://aclanthology.org/L12-1154/). LREC, 2012.
 
-## Observed Spelling Corrections
+## Curated Spelling Corrections
 
-Credit: English Wikipedia contributors. Each row of `spelling-pairs.tsv` gives the revision link, original misspelling, and correction, separated by tabs. Follow the link to the edit, source article, and contributor history. The eleven edits were identified through [WikEd v1.0 English](https://github.com/snukky/wikiedits#wiked-error-corpus) by Grundkiewicz and Junczys-Dowmunt and verified against the original Wikipedia diffs.
+Credit: English Wikipedia contributors, [Lists of common misspellings](https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings) and [For machines](https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings/For_machines). Each row of `spelling-pairs.tsv` gives a page revision ID, an input, and a possible correction, separated by tabs. Append the ID to `https://en.wikipedia.org/wiki/Special:PermanentLink/` to view the source page and its contributor history. The correction index also includes these links.
 
-The extract contains only spelling pairs and their source links. Spell normalizes both words and merges duplicate pairs, leaving ten mappings. Under the [Wikimedia licensing terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use#7._Licensing_of_Content), the extract and adapted pairs are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Retain attribution, the license link, and the change notice. Share adaptations under the same terms without additional restrictions.
+Spell extracts active entries, removes markup, normalizes spelling and case, and merges duplicate pairs. It excludes recognized input words, unsupported forms, selected false positives, and corrections outside the English inventory. A spelling can have several possible corrections. For duplicates, Spell credits the alphabetical list first.
+
+Under the [Wikimedia licensing terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use#7._Licensing_of_Content), the extract and adapted pairs are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Retain attribution, the license link, and the change notice. Share adaptations under the same terms without additional restrictions.
+
+Normal builds use the checked-in extract. To reproduce it from the pinned revisions, run `crates/spell-gen/prepare.sh` from the repository root, then `pnpm generate:spelling-pairs`. Compare `target/spelling-pairs.tsv` with `crates/spell-gen/data/spelling-pairs.tsv` before replacing the snapshot. After replacing it, rerun `crates/spell-gen/prepare.sh` to refresh the generator cache.

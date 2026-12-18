@@ -14,7 +14,7 @@ const SIGNALS = [
   {
     field: "Mapped misspelling",
     label: "Mapped",
-    description: "Known misspelling",
+    description: "Dictionary correction",
     icon: BookCheck,
   },
   { field: "Shared sound", label: "Sound", description: "Shared sound", icon: AudioLines },

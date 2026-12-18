@@ -1,18 +1,19 @@
 use anyhow::{Context, Result, bail, ensure};
 use spell_db::{CorrectionBuilder, Lexicon, Source};
-use spell_text::LookupKey;
+use spell_text::{LookupKey, Tokenizer};
 use std::collections::BTreeSet;
 use std::io::BufRead;
+use std::num::NonZeroU64;
 
 pub struct Corrections {
     pairs: BTreeSet<(LookupKey, LookupKey)>,
-    revisions: Vec<String>,
+    revisions: BTreeSet<String>,
 }
 
 impl Corrections {
     pub fn read(manifest: impl BufRead, lexicon: &Lexicon) -> Result<Self> {
         let mut pairs = BTreeSet::new();
-        let mut revisions = Vec::new();
+        let mut revisions = BTreeSet::new();
 
         for line in manifest.lines() {
             let row = line.context("Cannot read spelling pair")?;
@@ -20,18 +21,21 @@ impl Corrections {
             let [revision, query, target] = fields.as_slice() else {
                 bail!("Expected revision, query, and target in spelling pair: {row}");
             };
-            let query = LookupKey::new(query);
+            let query = Tokenizer::new(query)
+                .next()
+                .filter(|token| token.range() == (0..query.len()))
+                .with_context(|| {
+                    format!("Expected a single spelling query at {revision}: {query}")
+                })?
+                .into_key();
             let target = LookupKey::new(target);
-            ensure!(
-                !query.as_str().is_empty(),
-                "Empty spelling query at {revision}"
-            );
+            ensure!(query != target, "Identity correction at {revision}: {row}");
             ensure!(
                 lexicon.contains(&target),
                 "Unknown correction target '{}' at {revision}",
                 target.as_str()
             );
-            revisions.push((*revision).to_owned());
+            revisions.insert((*revision).to_owned());
             pairs.insert((query, target));
         }
         Ok(Self { pairs, revisions })
@@ -39,15 +43,29 @@ impl Corrections {
 
     pub fn build(self, lexicon: &Lexicon) -> Result<Vec<u8>> {
         let pairs = self.pairs.iter().map(|(query, target)| (query, target));
+        let mut revisions = Vec::with_capacity(self.revisions.len());
+        for revision in self.revisions {
+            // Older prepared caches store full diff links instead of revision IDs.
+            if revision.starts_with("https://") {
+                revisions.push(revision);
+            } else {
+                let id = revision
+                    .parse::<NonZeroU64>()
+                    .with_context(|| format!("Invalid Wikipedia revision: {revision}"))?;
+                revisions.push(format!(
+                    "https://en.wikipedia.org/wiki/Special:PermanentLink/{id}"
+                ));
+            }
+        }
         let source = Source {
             name: "English Wikipedia".into(),
-            purpose: "Observed spelling corrections".into(),
-            version: format!("{} verified revisions", self.revisions.len()),
+            purpose: "Curated spelling corrections".into(),
+            version: format!("{} source revisions", revisions.len()),
             url: "https://en.wikipedia.org/".into(),
-            attribution: "English Wikipedia contributors. Identified through WikEd v1.0 English by Grundkiewicz and Junczys-Dowmunt.".into(),
+            attribution: "English Wikipedia contributors. Spell filtered, normalized, and merged the spelling pairs.".into(),
             license: "CC BY-SA 4.0".into(),
             license_url: "https://creativecommons.org/licenses/by-sa/4.0/".into(),
-            revisions: self.revisions,
+            revisions,
         };
         Ok(CorrectionBuilder::build_with_sources(
             lexicon,
@@ -63,6 +81,36 @@ mod tests {
     use crate::lexicon;
     use spell_db::CorrectionIndex;
     use std::io;
+
+    #[test]
+    fn when_a_page_lists_alternatives_then_the_index_should_credit_it_once() -> Result<()> {
+        let inventory =
+            lexicon::Lexicon::read(b"eight\neighth\n".as_slice(), io::empty())?.build()?;
+        let lexicon = Lexicon::open(inventory, None)?;
+        let manifest = "1197210270\teigth\teight\n1197210270\teigth\teighth\n";
+
+        let bytes = Corrections::read(manifest.as_bytes(), &lexicon)?.build(&lexicon)?;
+        let index = CorrectionIndex::open(&lexicon, bytes, None)?;
+
+        assert_eq!(index.misspelling_targets(&LookupKey::new("eigth")).len(), 2);
+        assert_eq!(
+            index.sources()[0].revisions,
+            ["https://en.wikipedia.org/wiki/Special:PermanentLink/1197210270"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn when_a_pair_is_unreachable_or_unchanged_then_loading_should_fail() -> Result<()> {
+        let inventory = lexicon::Lexicon::read(b"resume\n".as_slice(), io::empty())?.build()?;
+        let lexicon = Lexicon::open(inventory, None)?;
+
+        for query in ["re-sume", "re sume", "Résumé"] {
+            let manifest = format!("1\t{query}\tresume\n");
+            assert!(Corrections::read(manifest.as_bytes(), &lexicon).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn when_revisions_share_a_pair_then_the_index_should_credit_both_edits() -> Result<()> {

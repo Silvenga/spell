@@ -67,7 +67,7 @@ export function App({ client }: { client: SpellClient }) {
           href="https://github.com/Silvenga/spell"
           target="_blank"
           rel="noopener"
-          aria-label="Spell on GitHub"
+          aria-label="Source code"
           className="icon-button"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-5">

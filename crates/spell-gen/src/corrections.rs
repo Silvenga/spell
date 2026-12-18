@@ -59,8 +59,11 @@ impl Corrections {
         }
         let source = Source {
             name: "English Wikipedia".into(),
-            purpose: "Curated spelling corrections".into(),
-            version: format!("{} source revisions", revisions.len()),
+            purpose: "Listed corrections".into(),
+            version: match revisions.len() {
+                1 => "1 revision".into(),
+                count => format!("{count} revisions"),
+            },
             url: "https://en.wikipedia.org/".into(),
             attribution: "English Wikipedia contributors. Spell filtered, normalized, and merged the spelling pairs.".into(),
             license: "CC BY-SA 4.0".into(),

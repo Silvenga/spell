@@ -17,7 +17,7 @@ impl Sources {
         Source {
             name: "Leipzig Corpora Collection".into(),
             purpose: purpose.into(),
-            version: format!("English Wikipedia 2016, {sample}"),
+            version: format!("English Wikipedia 2016, {sample} sentences"),
             url: format!(
                 "https://downloads.wortschatz-leipzig.de/corpora/eng_wikipedia_2016_{sample}.tar.gz"
             ),

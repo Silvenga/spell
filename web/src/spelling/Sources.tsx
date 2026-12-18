@@ -25,7 +25,10 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
                     {source.name}
                     <ArrowUpRight className="ml-0.5 inline" size={14} />
                   </a>
-                  <p>{source.version}</p>
+                  {(source.revisions.length === 0 ||
+                    !/^\d+ (?:source |verified )?revisions?$/.test(source.version)) && (
+                    <p>{source.version}</p>
+                  )}
                   <p className="text-muted mt-1 text-xs/5">
                     {source.attribution}{" "}
                     <a
@@ -39,7 +42,11 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
                   </p>
                   {source.revisions.length > 0 && (
                     <details className="mt-2">
-                      <summary className="text-accent cursor-pointer">Revision links</summary>
+                      <summary className="text-accent cursor-pointer">
+                        {source.revisions.length === 1
+                          ? "1 revision"
+                          : `${source.revisions.length} revisions`}
+                      </summary>
                       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                         {source.revisions.map((url) => (
                           <li key={url}>

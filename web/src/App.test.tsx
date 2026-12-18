@@ -167,9 +167,10 @@ test("When inspecting a different database then Nerd Mode should use its languag
     }),
   );
   fireEvent.click(screen.getByText("Sources"));
-  fireEvent.click(screen.getByText("Revision links"));
+  fireEvent.click(screen.getByText("1 revision"));
 
   expect(screen.getByText("fr", { selector: "dd" })).toBeDefined();
+  expect(screen.getByText(source.version)).toBeDefined();
   expect(screen.getByRole("link", { name: source.name }).getAttribute("href")).toBe(source.url);
   expect(screen.getByRole("link", { name: source.license }).getAttribute("href")).toBe(
     source.licenseUrl,
@@ -382,7 +383,7 @@ test("When a suggestion is highlighted then pronunciation should read the entire
   input.setSelectionRange(8, 11);
   synth.getVoices.mockReturnValue([{ lang: "en", localService: true }]);
   act(() => synth.dispatchEvent(new Event("voiceschanged")));
-  const button = screen.getByRole("button", { name: /Pronounce/ });
+  const button = screen.getByRole("button", { name: "Read aloud" });
 
   fireEvent.click(button);
 

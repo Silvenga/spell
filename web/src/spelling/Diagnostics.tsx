@@ -12,28 +12,37 @@ type DiagnosticsProps = {
 const TIMING_GRID =
   "mobile:grid-cols-2 [&_dt]:text-muted grid grid-cols-4 gap-3 [&_dd]:mt-1 [&_dd]:font-medium";
 
-const COUNTS: Record<string, string> = {
-  Words:
-    "Distinct words in the dictionary after normalization. Spell looks up words without case or accent differences.",
-  "Edit postings":
-    "Links from spelling patterns to possible corrections. A word can appear under many patterns.",
-  "Phonetic postings":
-    "Links from phonetic codes to words. Spell uses these to find suggestions with a shared sound.",
-  "Misspelling pairs":
-    "Each pair links a spelling to one possible correction. A spelling can have several corrections.",
-  Contexts:
-    "Distinct sequences of one or two preceding words that Spell can use to look up a phrase.",
-  Continuations:
-    "Distinct links from a context to a word that followed it. Each link stores a context count.",
+const WORD_STATES: Record<QueryStats["spelling"], string> = {
+  Known: "Found",
+  Unknown: "Not found",
+  NoWord: "None",
+};
+
+const COUNTS: Record<string, { label?: string; hint: string }> = {
+  Words: { hint: "Distinct dictionary words, ignoring case and accents." },
+  "Edit postings": {
+    label: "Spelling links",
+    hint: "Links between spelling patterns and words. A word can match many patterns.",
+  },
+  "Phonetic postings": {
+    label: "Phonetic links",
+    hint: "Links between phonetic codes and words. A word can have multiple codes.",
+  },
+  "Misspelling pairs": {
+    label: "Listed corrections",
+    hint: "Each misspelling and correction pair counts once. A misspelling can have several corrections.",
+  },
+  Contexts: { hint: "Distinct sequences of one or two preceding words." },
+  Continuations: {
+    label: "Phrases",
+    hint: "Distinct two- and three-word phrases. Each stores its occurrence count.",
+  },
 };
 
 const FILES: Record<string, string> = {
-  lexicon:
-    "The dictionary of words and their frequencies. The other indexes refer to these words by number.",
-  correction:
-    "Spelling patterns, phonetic codes, and curated spelling pairs used to find corrections.",
-  completion:
-    "Contexts and their continuations. Spell uses these to match phrases and rank suggestions.",
+  lexicon: "Words and their frequencies. The other indexes reference each word by ID.",
+  correction: "Spelling patterns, phonetic codes, and listed corrections.",
+  completion: "Contexts and phrase counts used to rank suggestions.",
 };
 
 function formatDuration(ms: number, decimals: number) {
@@ -57,20 +66,20 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
       <div>
         <h2 className="mb-3 flex items-center gap-2 font-semibold">
           <Activity size={16} />
-          Last query
+          Query
         </h2>
         <dl className={TIMING_GRID}>
           <div>
             <dt>
-              <Hint text="Whether the final word of the last completed query is in the dictionary. None means there was no word to check.">
-                Input word
+              <Hint text="Whether the final word is in the dictionary. None means there's no word to check.">
+                Word
               </Hint>
             </dt>
-            <dd>{lastQuery?.spelling === "NoWord" ? "None" : (lastQuery?.spelling ?? "-")}</dd>
+            <dd>{lastQuery ? WORD_STATES[lastQuery.spelling] : "-"}</dd>
           </div>
           <div>
             <dt>
-              <Hint text="Time the engine spent finding and ranking suggestions and preparing the evidence. This excludes conversion to JavaScript.">
+              <Hint text="Finding and ranking suggestions and preparing evidence. Excludes conversion to JavaScript.">
                 Engine
               </Hint>
             </dt>
@@ -78,16 +87,16 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
           </div>
           <div>
             <dt>
-              <Hint text="Time from sending the query to the worker until its reply arrives. This includes engine time and message handling.">
-                Worker round trip
+              <Hint text="From sending the query to receiving the worker's reply. Includes engine time and message handling.">
+                Round trip
               </Hint>
             </dt>
             <dd>{lastQuery ? formatDuration(lastQuery.roundTripMs, 2) : "-"}</dd>
           </div>
           <div>
             <dt>
-              <Hint text="Time from receiving the worker reply until React updates the page. The browser paints the result afterward.">
-                UI update
+              <Hint text="From receiving the reply to React updating the page. Excludes browser paint.">
+                UI
               </Hint>
             </dt>
             <dd ref={commit}>{lastQuery ? null : "-"}</dd>
@@ -104,7 +113,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
             <dl className={TIMING_GRID}>
               <div>
                 <dt>
-                  <Hint text="Time from the start of loading until the engine is ready for queries. Index loading and WASM initialization run in parallel, so their overlap counts only once.">
+                  <Hint text="From initial loading until the engine is ready. Indexes and WASM load in parallel, so their times overlap.">
                     Total
                   </Hint>
                 </dt>
@@ -112,24 +121,22 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
               </div>
               <div>
                 <dt>
-                  <Hint text="Time to fetch all three indexes in parallel, verify their integrity, and read their contents into memory. Cached files can shorten this time.">
-                    Load indexes
+                  <Hint text="Loading all three indexes into memory in parallel, including integrity checks.">
+                    Indexes
                   </Hint>
                 </dt>
                 <dd>{formatDuration(database.indexLoadMs, 1)}</dd>
               </div>
               <div>
                 <dt>
-                  <Hint text="Time to load and initialize the WebAssembly module before it can run the spelling engine.">
-                    Initialize WASM
-                  </Hint>
+                  <Hint text="Loading and initializing the WASM module.">WASM</Hint>
                 </dt>
                 <dd>{formatDuration(database.wasmInitMs, 1)}</dd>
               </div>
               <div>
                 <dt>
-                  <Hint text="Time to copy the index buffers into WebAssembly memory, then open and validate the indexes.">
-                    Build engine
+                  <Hint text="Copying the indexes into WASM memory, then opening and validating them.">
+                    Engine
                   </Hint>
                 </dt>
                 <dd>{formatDuration(database.constructionMs, 1)}</dd>
@@ -144,35 +151,38 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
             <dl className="mobile:grid-cols-1 [&_dt]:text-muted grid grid-cols-2 gap-x-10 gap-y-2 [&>div]:flex [&>div]:justify-between">
               <div>
                 <dt>
-                  <Hint text="The binary file format and version verified by the engine when it opened the indexes.">
-                    Format
-                  </Hint>
+                  <Hint text="Binary format and version of the indexes.">Format</Hint>
                 </dt>
                 <dd>SPELLIDX v{database.version}</dd>
               </div>
               <div>
                 <dt>
-                  <Hint text="The language tag stored in the loaded indexes.">Language</Hint>
+                  <Hint text="Language tag stored in the indexes.">Language</Hint>
                 </dt>
                 <dd>{database.language}</dd>
               </div>
-              {database.counts.map(([label, count]) => (
-                <div key={label}>
-                  <dt>{COUNTS[label] ? <Hint text={COUNTS[label]}>{label}</Hint> : label}</dt>
-                  <dd>{count.toLocaleString()}</dd>
-                </div>
-              ))}
+              {database.counts.map(([field, count]) => {
+                const metric = COUNTS[field];
+                return (
+                  <div key={field}>
+                    <dt>
+                      {metric ? <Hint text={metric.hint}>{metric.label ?? field}</Hint> : field}
+                    </dt>
+                    <dd>{count.toLocaleString()}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </div>
           <div className="border-line border-t pt-4">
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
               <Files size={16} />
-              Index files
+              Indexes
             </h2>
             <table className="[&_th]:text-muted w-full text-left [&_th]:font-normal max-[22rem]:[&_tr+tr]:pt-3 min-[22rem]:[&_tr+tr>*]:pt-2">
               <thead className="sr-only">
                 <tr>
-                  <th scope="col">File</th>
+                  <th scope="col">Index</th>
                   <th scope="col">SHA-256</th>
                   <th scope="col">Size</th>
                 </tr>

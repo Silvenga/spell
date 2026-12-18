@@ -163,7 +163,8 @@ export class SpellClient {
 
   private fail(message: string) {
     this.stop();
-    this.publish({ status: "error", revision: this.snapshot.revision, message });
+    const phase = this.snapshot.status === "loading" ? "startup" : "runtime";
+    this.publish({ status: "error", revision: this.snapshot.revision, message, phase });
   }
 
   private publish(snapshot: SpellSnapshot) {

@@ -131,20 +131,29 @@ test("When initialization fails then subsequent edits should preserve the error 
   worker.onmessage({ data: { type: "error", message: "Missing lexicon" } });
   client.suggest("f", 5);
 
-  expect(client.getSnapshot()).toMatchObject({ status: "error", message: "Missing lexicon" });
+  expect(client.getSnapshot()).toMatchObject({
+    status: "error",
+    phase: "startup",
+    message: "Missing lexicon",
+  });
   expect(listener).toHaveBeenCalledOnce();
   expect(worker.terminate).toHaveBeenCalledOnce();
 });
 
 test("When the worker crashes then former subscribers should not be notified", () => {
   const client = new SpellClient();
+  worker.onmessage({ data: { type: "ready" } });
   const listener = vi.fn<() => void>();
   const unsubscribe = client.subscribe(listener);
   unsubscribe();
 
   worker.onerror({ message: "Worker crashed" });
 
-  expect(client.getSnapshot()).toMatchObject({ status: "error", message: "Worker crashed" });
+  expect(client.getSnapshot()).toMatchObject({
+    status: "error",
+    phase: "runtime",
+    message: "Worker crashed",
+  });
   expect(listener).not.toHaveBeenCalled();
 });
 

@@ -75,7 +75,7 @@ impl Completions {
     }
 
     fn source() -> Source {
-        Sources::leipzig("300K", "Two- and three-word phrase counts")
+        Sources::leipzig("300K", "Phrase counts")
     }
 
     fn increment(count: &mut u32) -> Result<()> {

@@ -78,7 +78,7 @@ export function SpellingInput({
       )}
       {showSuffix && (
         <span className="sr-only" id="completion">
-          Right Arrow adds "{suffix}".
+          Right arrow adds "{suffix}".
         </span>
       )}
       <Autocomplete.Input

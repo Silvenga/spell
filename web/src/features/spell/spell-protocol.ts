@@ -31,7 +31,12 @@ export type WorkerResponse =
 
 export type SpellSnapshot =
   | { readonly status: "loading"; readonly revision: number }
-  | { readonly status: "error"; readonly revision: number; readonly message: string }
+  | {
+      readonly status: "error";
+      readonly revision: number;
+      readonly message: string;
+      readonly phase: "startup" | "runtime";
+    }
   | {
       readonly status: "ready";
       readonly revision: number;

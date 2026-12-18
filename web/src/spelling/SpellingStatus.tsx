@@ -15,20 +15,20 @@ export function SpellingStatus({ snapshot, isEmpty, copyFeedback, compact }: Spe
     >
       {snapshot.status === "ready" && isEmpty && 'Try "recieve" or "time of fligt"'}
       {snapshot.status === "ready" && copyFeedback}
-      {snapshot.status === "loading" && "Loading dictionary..."}
-      {!isEmpty && !copyFeedback && count === 0 && "No suggestions found"}
+      {snapshot.status === "loading" && "Loading indexes..."}
+      {!isEmpty && !copyFeedback && count === 0 && "No suggestions"}
       {!copyFeedback && count != null && count > 0 && (
         <span className="sr-only">{count === 1 ? "1 suggestion" : `${count} suggestions`}</span>
       )}
       {snapshot.status === "error" && (
         <>
-          Couldn't load the dictionary.
+          {snapshot.phase === "startup" ? "Failed to load indexes." : "Failed to get suggestions."}
           <button
             type="button"
             className="text-accent min-h-[2.6rem] px-1 font-semibold underline underline-offset-2"
             onClick={() => window.location.reload()}
           >
-            Retry
+            Reload
           </button>
         </>
       )}

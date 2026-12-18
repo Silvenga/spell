@@ -8,11 +8,11 @@ export function KeyboardHints() {
     >
       <span className="flex items-center gap-1">
         <kbd>
-          <span className="sr-only">Up</span>
+          <span className="sr-only">Up arrow</span>
           <ArrowUp size={14} />
         </kbd>
         <kbd>
-          <span className="sr-only">Down</span>
+          <span className="sr-only">Down arrow</span>
           <ArrowDown size={14} />
         </kbd>
         Navigate
@@ -26,7 +26,7 @@ export function KeyboardHints() {
       </span>
       <span className="flex items-center gap-1">
         <kbd>
-          <span className="sr-only">Right</span>
+          <span className="sr-only">Right arrow</span>
           <ArrowRight size={14} />
         </kbd>
         Complete

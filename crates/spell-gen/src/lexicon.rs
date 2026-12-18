@@ -37,7 +37,7 @@ impl Lexicon {
         let entries = self.counts.iter().map(|(key, count)| (key, *count));
         let inventory = Source {
             name: "English Speller Database (ESDB)".into(),
-            purpose: "Spelling inventory".into(),
+            purpose: "Word list".into(),
             version: "2026.02.25, US English, size 60".into(),
             url: "https://downloads.sourceforge.net/project/wordlist/speller/2026.02.25/wordlist-en_US-2026.02.25.zip".into(),
             attribution: "Copyright 2000-2026 by Kevin Atkinson. See README_en_US.txt for full credits.".into(),

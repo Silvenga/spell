@@ -85,7 +85,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
       await navigator.clipboard.writeText(word);
       feedback = `Copied "${word}"`;
     } catch {
-      feedback = "Couldn't copy. Copy the word manually.";
+      feedback = "Couldn't copy. Copy manually.";
     }
     if (client.getSnapshot().revision === revision) {
       setCopyFeedback(feedback);
@@ -132,7 +132,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
           {available && value.trim() !== "" && (
             <button
               type="button"
-              aria-label="Pronounce input"
+              aria-label="Read aloud"
               className="icon-button shrink-0"
               onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
@@ -161,7 +161,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
           className="border-line flex max-h-[min(24rem,48svh)] overflow-y-auto overscroll-contain border-t p-(--list-inset) has-[[role=listbox]:empty]:hidden"
         >
           <Autocomplete.List
-            aria-label="Spelling suggestions"
+            aria-label="Suggestions"
             inert={inactiveResult != null}
             aria-hidden={inactiveResult != null}
             className="min-w-0 flex-1"

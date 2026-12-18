@@ -139,7 +139,7 @@ export function SpellingInput({
           setComposing(false);
           onCompositionEnd(event.currentTarget.value);
         }}
-        className={`caret-accent placeholder:text-muted relative block w-full outline-none placeholder:text-[min(1em,8.8cqw)] ${showPreview ? "forced-colors:text-ink text-transparent selection:bg-[Highlight] selection:text-[HighlightText]" : ""}`}
+        className={`caret-accent placeholder:text-muted relative block w-full outline-none select-text placeholder:text-[min(1em,8.8cqw)] ${showPreview ? "forced-colors:text-ink text-transparent selection:bg-[Highlight] selection:text-[HighlightText]" : ""}`}
       />
     </div>
   );

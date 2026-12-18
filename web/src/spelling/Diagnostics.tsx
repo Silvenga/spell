@@ -61,7 +61,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
   return (
     <section
       aria-label="Diagnostics"
-      className="bg-paper border-line mobile:p-4 mt-6 space-y-5 rounded-2xl border p-5 text-sm tabular-nums pointer-coarse:mt-0"
+      className="bg-paper border-line mobile:p-4 mt-6 space-y-5 rounded-2xl border p-5 text-sm tabular-nums pointer-coarse:mt-0 [&_dd]:select-text"
     >
       <div>
         <h2 className="mb-3 flex items-center gap-2 font-semibold">
@@ -179,7 +179,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
               <Files size={16} />
               Indexes
             </h2>
-            <table className="[&_th]:text-muted w-full text-left [&_th]:font-normal max-[22rem]:[&_tr+tr]:pt-3 min-[22rem]:[&_tr+tr>*]:pt-2">
+            <table className="[&_th]:text-muted w-full text-left [&_td_button]:select-text [&_th]:font-normal max-[22rem]:[&_tr+tr]:pt-3 min-[22rem]:[&_tr+tr>*]:pt-2">
               <thead className="sr-only">
                 <tr>
                   <th scope="col">Index</th>

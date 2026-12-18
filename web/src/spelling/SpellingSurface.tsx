@@ -7,7 +7,7 @@ import { useSpell } from "../features/spell/useSpell";
 import { Diagnostics } from "./Diagnostics";
 import { KeyboardHints } from "./KeyboardHints";
 import { SpellingInput } from "./SpellingInput";
-import { SpellingStatus } from "./SpellingStatus";
+import { SpellingStatus, type CopyFeedback } from "./SpellingStatus";
 import { SuggestionDetails } from "./SuggestionDetails";
 import { SuggestionItem } from "./SuggestionItem";
 import { usePronunciation } from "./usePronunciation";
@@ -18,7 +18,7 @@ const ROW_HOLD_MS = 100;
 export function SpellingSurface({ client, nerdMode }: { client: SpellClient; nerdMode: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
-  const [copyFeedback, setCopyFeedback] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
   const [previousResult, setPreviousResult] = useState<SuggestionResult | null>(null);
   const { snapshot, onEdit, onCompositionStart, onCompositionEnd, onBlur } = useSpell(
     client,
@@ -47,7 +47,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
     if (!input || result) {
       setPreviousResult(input && suggestions.length > 0 ? result : null);
     }
-    setCopyFeedback("");
+    setCopyFeedback(null);
     setValue(input);
     onEdit(input);
   }
@@ -80,12 +80,12 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
     field.setSelectionRange(selectionStart, selectionEnd);
 
     const { revision } = client.getSnapshot();
-    let feedback: string;
+    let feedback: CopyFeedback;
     try {
       await navigator.clipboard.writeText(word);
-      feedback = `Copied "${word}"`;
+      feedback = { status: "copied", word };
     } catch {
-      feedback = "Couldn't copy. Copy manually.";
+      feedback = { status: "failed" };
     }
     if (client.getSnapshot().revision === revision) {
       setCopyFeedback(feedback);
@@ -113,7 +113,7 @@ export function SpellingSurface({ client, nerdMode }: { client: SpellClient; ner
             onComplete={() => replaceFrom(value.length, suffix) != null}
             onCompositionStart={() => {
               setPreviousResult(null);
-              setCopyFeedback("");
+              setCopyFeedback(null);
               onCompositionStart();
             }}
             onCompositionEnd={(input) => {

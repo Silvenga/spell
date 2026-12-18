@@ -80,7 +80,9 @@ export function SuggestionDetails({ word, metadata }: SuggestionDetailsProps) {
         <Popover.Positioner align="end" sideOffset={4} collisionPadding={16} className="z-10">
           <Popover.Popup className="border-line bg-paper shadow-surface max-h-(--available-height) w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border px-4 pt-1 pb-4 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <Popover.Title className="text-lg font-semibold wrap-anywhere">{word}</Popover.Title>
+              <Popover.Title className="text-lg font-semibold wrap-anywhere select-text">
+                {word}
+              </Popover.Title>
               <Popover.Close aria-label="Close" className="icon-button -mr-2 shrink-0">
                 <X size={18} />
               </Popover.Close>
@@ -96,7 +98,7 @@ export function SuggestionDetails({ word, metadata }: SuggestionDetailsProps) {
                     <dt className="text-muted">
                       {hint ? <Hint text={hint}>{label}</Hint> : label}
                     </dt>
-                    <dd className="text-right wrap-anywhere">
+                    <dd className="text-right wrap-anywhere select-text">
                       {method?.name ?? evidence?.values?.get(value) ?? value}
                     </dd>
                   </div>

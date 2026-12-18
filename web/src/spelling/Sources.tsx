@@ -17,11 +17,17 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
         {sources.map(([kind, records]) => (
           <section key={kind} className="mobile:block grid grid-cols-[7rem_1fr] gap-3">
             <h3 className="mobile:mb-2 font-semibold capitalize">{kind}</h3>
-            <div className="space-y-4">
+            <div className="space-y-4 select-text">
               {records.map((source) => (
                 <div key={source.url}>
                   <p className="font-medium">{source.purpose}</p>
-                  <a className={LINK} href={source.url} target="_blank" rel="noopener noreferrer">
+                  <a
+                    className={LINK}
+                    href={source.url}
+                    draggable={false}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {source.name}
                     <ArrowUpRight className="ml-0.5 inline" size={14} />
                   </a>
@@ -34,6 +40,7 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
                     <a
                       className={`${LINK} inline-block`}
                       href={source.licenseUrl}
+                      draggable={false}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -42,7 +49,7 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
                   </p>
                   {source.revisions.length > 0 && (
                     <details className="mt-2">
-                      <summary className="text-accent cursor-pointer">
+                      <summary className="text-accent cursor-pointer select-none">
                         {source.revisions.length === 1
                           ? "1 revision"
                           : `${source.revisions.length} revisions`}
@@ -53,6 +60,7 @@ export const Sources = memo(function Sources({ sources }: Pick<Database, "source
                             <a
                               className={`${LINK} inline-block py-1`}
                               href={url}
+                              draggable={false}
                               target="_blank"
                               rel="noopener noreferrer"
                             >

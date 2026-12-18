@@ -45,7 +45,8 @@ afterEach(() => {
 });
 
 function respond(precedingText: string, originalWord: string, words: string[]) {
-  const { revision, input } = worker.postMessage.mock.lastCall![0];
+  const { revision, input, explain } = worker.postMessage.mock.lastCall![0];
+  const metadata: [string, string][] = [["Shared sound", "true"]];
   act(() =>
     worker.onmessage({
       data: {
@@ -54,11 +55,13 @@ function respond(precedingText: string, originalWord: string, words: string[]) {
         result: {
           spelling: words.includes(originalWord) ? "Known" : "Unknown",
           edit: { input, precedingText, originalWord },
+          ...(explain && { engineMs: 0 }),
           suggestions: words.map((word) => ({
             text: precedingText + word,
             word,
             selectionStart: precedingText.length,
             selectionEnd: precedingText.length + word.length,
+            ...(explain && { metadata }),
           })),
         },
       },
@@ -202,6 +205,38 @@ test("When storage is blocked then Nerd Mode should start off and still work for
     revision: 2,
     explain: true,
   });
+});
+
+test("When Nerd Mode changes then suggestions should stay available in order without requerying on disable", async () => {
+  const input = screen.getByRole<HTMLInputElement>("combobox");
+  const words = ["flight", "flint"];
+  fireEvent.change(input, { target: { value: "fligt" } });
+  respond("", "fligt", words);
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+
+  expect(screen.getAllByRole("option").map((row) => row.ariaLabel)).toEqual(words);
+  expect(input.value).toBe("fligt");
+  act(() => input.focus());
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  const first = screen.getAllByRole("option")[0]!;
+  expect(input.getAttribute("aria-activedescendant")).toBe(first.id);
+
+  respond("", "fligt", words);
+
+  expect(input.getAttribute("aria-activedescendant")).toBe(first.id);
+  expect(screen.getAllByRole("option").map((row) => row.ariaLabel)).toEqual(words);
+  expect(screen.getAllByRole("button", { name: /^Details for/ })).toHaveLength(2);
+  worker.postMessage.mockClear();
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("menuitemcheckbox"));
+
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(words);
+  expect(screen.queryByRole("button", { name: /^Details for/ })).toBeNull();
+  expect(input.value).toBe("fligt");
 });
 
 test("When an explained query is pending then the last measurements should remain visible and old details should be inactive", async () => {

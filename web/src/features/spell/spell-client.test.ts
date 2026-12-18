@@ -50,6 +50,21 @@ test("When Nerd Mode changes mid-query then the client should refresh only the l
   expect(client.getSnapshot()).toMatchObject({ result: null });
 });
 
+test("When Nerd Mode is canceled during a refresh then late evidence should be discarded without another query", () => {
+  const client = new SpellClient();
+  worker.onmessage({ data: { type: "ready" } });
+  client.suggest("mistory", 6);
+  worker.onmessage({ data: { type: "result", revision: 1, result } });
+  client.setNerdMode(true);
+  worker.postMessage.mockClear();
+
+  client.setNerdMode(false);
+  worker.onmessage({ data: { type: "result", revision: 2, result: { ...result, engineMs: 1 } } });
+
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(client.getSnapshot()).toMatchObject({ result, lastQuery: undefined });
+});
+
 test("When edits precede readiness then only the latest input should be sent", () => {
   const client = new SpellClient();
   client.suggest("fl", 5);

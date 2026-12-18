@@ -40,9 +40,27 @@ export class SpellClient {
     if (enabled && this.snapshot.status === "ready" && !this.snapshot.database) {
       this.worker?.postMessage("inspect");
     }
-    if (this.latest) {
-      this.edit(this.latest);
+    if (!this.latest) {
+      return;
     }
+    if (this.snapshot.status !== "ready" || !this.snapshot.result) {
+      this.edit(this.latest);
+      return;
+    }
+
+    // Invalidate older explanations without invalidating the current replacements.
+    const revision = this.snapshot.revision + 1;
+    this.pending = enabled ? { ...this.latest, revision } : null;
+    let result = this.snapshot.result;
+    if (!enabled && result.engineMs != null) {
+      result = {
+        spelling: result.spelling,
+        edit: result.edit,
+        suggestions: result.suggestions.map(({ metadata: _metadata, ...suggestion }) => suggestion),
+      };
+    }
+    this.publish({ ...this.snapshot, revision, result, lastQuery: undefined });
+    this.dispatch();
   }
 
   invalidate() {

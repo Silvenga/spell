@@ -36,8 +36,8 @@ const FILES: Record<string, string> = {
     "Contexts and their continuations. Spell uses these to match phrases and rank suggestions.",
 };
 
-function formatStartupTime(ms: number) {
-  return `${ms.toFixed(1).replace(/\.0$/, "")} ms`;
+function formatDuration(ms: number, decimals: number) {
+  return `${Number(ms.toFixed(decimals))} ms`;
 }
 
 export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: DiagnosticsProps) {
@@ -45,7 +45,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
 
   useLayoutEffect(() => {
     if (lastQuery && commit.current) {
-      commit.current.textContent = `${(performance.now() - lastQuery.receivedAt).toFixed(2)} ms`;
+      commit.current.textContent = formatDuration(performance.now() - lastQuery.receivedAt, 2);
     }
   }, [lastQuery]);
 
@@ -74,7 +74,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                 Engine
               </Hint>
             </dt>
-            <dd>{lastQuery ? `${lastQuery.engineMs.toFixed(2)} ms` : "-"}</dd>
+            <dd>{lastQuery ? formatDuration(lastQuery.engineMs, 2) : "-"}</dd>
           </div>
           <div>
             <dt>
@@ -82,7 +82,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                 Worker round trip
               </Hint>
             </dt>
-            <dd>{lastQuery ? `${lastQuery.roundTripMs.toFixed(2)} ms` : "-"}</dd>
+            <dd>{lastQuery ? formatDuration(lastQuery.roundTripMs, 2) : "-"}</dd>
           </div>
           <div>
             <dt>
@@ -108,7 +108,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Total
                   </Hint>
                 </dt>
-                <dd>{formatStartupTime(database.startupMs)}</dd>
+                <dd>{formatDuration(database.startupMs, 1)}</dd>
               </div>
               <div>
                 <dt>
@@ -116,7 +116,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Load indexes
                   </Hint>
                 </dt>
-                <dd>{formatStartupTime(database.indexLoadMs)}</dd>
+                <dd>{formatDuration(database.indexLoadMs, 1)}</dd>
               </div>
               <div>
                 <dt>
@@ -124,7 +124,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Initialize WASM
                   </Hint>
                 </dt>
-                <dd>{formatStartupTime(database.wasmInitMs)}</dd>
+                <dd>{formatDuration(database.wasmInitMs, 1)}</dd>
               </div>
               <div>
                 <dt>
@@ -132,7 +132,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                     Build engine
                   </Hint>
                 </dt>
-                <dd>{formatStartupTime(database.constructionMs)}</dd>
+                <dd>{formatDuration(database.constructionMs, 1)}</dd>
               </div>
             </dl>
           </div>

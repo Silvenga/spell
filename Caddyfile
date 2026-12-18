@@ -1,5 +1,7 @@
 :80 {
 	root * /srv
+	header Cross-Origin-Opener-Policy same-origin
+	header Cross-Origin-Embedder-Policy require-corp
 
 	@immutable {
 		path_regexp `^/(assets/.+-[\w-]{8}\.\w+|indexes/.+\.[a-f0-9]{64}\.index)$`

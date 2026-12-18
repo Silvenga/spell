@@ -31,7 +31,17 @@ export default defineConfig({
       },
     },
   ],
+  server: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
+  },
   define: { __ENGLISH_INDEXES__: JSON.stringify(indexes) },
-  worker: { format: "es" },
+  worker: {
+    format: "es",
+    // Workers cached before cross-origin isolation lack the required embedder policy.
+    rolldownOptions: { output: { entryFileNames: "assets/workers/[name]-[hash].js" } },
+  },
   test: { environment: "jsdom" },
 });

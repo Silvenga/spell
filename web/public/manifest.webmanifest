@@ -1,7 +1,12 @@
 {
   "name": "Spell",
   "short_name": "Spell",
+  "description": "Get spelling suggestions for English words and phrases as you type.",
+  "lang": "en",
+  "categories": ["utilities", "productivity"],
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "theme_color": "#5145d9",
   "background_color": "#f5f6fd",

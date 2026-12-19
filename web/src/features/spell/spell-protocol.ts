@@ -25,6 +25,7 @@ export type QueryStats = {
 export type WorkerResponse =
   | { type: "ready" }
   | { type: "indexes-saved" }
+  | { type: "indexes-not-saved" }
   | { type: "database"; database: Database }
   | { type: "error"; message: string }
   | { type: "result"; revision: number; result: SuggestionResult };

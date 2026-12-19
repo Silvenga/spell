@@ -1,12 +1,25 @@
 /// <reference lib="webworker" />
 import type { Artifact } from "../scripts/english-indexes";
-import { OFFLINE_CACHE, openOfflineCache } from "./offline";
+import { CHECK_OFFLINE, OFFLINE_CACHE, openOfflineCache } from "./offline";
 
 declare const self: ServiceWorkerGlobalScope;
 declare const __OFFLINE_ASSETS__: Record<string, Artifact>;
 
 const assets = __OFFLINE_ASSETS__;
 const entries = Object.values(assets);
+
+self.addEventListener("message", (event) => {
+  const port = event.ports[0];
+  if (event.data !== CHECK_OFFLINE || !port) {
+    return;
+  }
+  event.waitUntil(
+    openOfflineCache()
+      .then(({ urls }) => entries.every(({ url }) => urls.has(self.location.origin + url)))
+      .then((complete) => port.postMessage(complete))
+      .catch(() => port.postMessage(null)),
+  );
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

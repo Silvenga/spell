@@ -1,6 +1,8 @@
+import { OfflineStatus } from "../../offline-status";
 import type { SpellSnapshot, SuggestRequest, WorkerResponse } from "./spell-protocol";
 
 export class SpellClient {
+  readonly offline = new OfflineStatus();
   private worker: Worker | null = null;
   private snapshot: SpellSnapshot = { status: "loading", revision: 0 };
   private readonly listeners = new Set<() => void>();
@@ -69,6 +71,7 @@ export class SpellClient {
 
   dispose() {
     this.stop();
+    this.offline.dispose();
     this.listeners.clear();
   }
 
@@ -116,9 +119,10 @@ export class SpellClient {
     const { revision } = this.snapshot;
     switch (response.type) {
       case "indexes-saved":
-        if ("serviceWorker" in navigator) {
-          void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-        }
+        void this.offline.register();
+        return;
+      case "indexes-not-saved":
+        this.offline.preparationFailed();
         return;
       case "error":
         this.fail(response.message);
@@ -163,6 +167,7 @@ export class SpellClient {
 
   private fail(message: string) {
     this.stop();
+    this.offline.preparationFailed();
     const phase = this.snapshot.status === "loading" ? "startup" : "runtime";
     this.publish({ status: "error", revision: this.snapshot.revision, message, phase });
   }

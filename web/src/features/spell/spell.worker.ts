@@ -26,7 +26,10 @@ try {
   };
   send({ type: "ready" });
   if (saved) {
-    void saved.then(() => send({ type: "indexes-saved" })).catch(() => undefined);
+    void saved.then(
+      () => send({ type: "indexes-saved" }),
+      () => send({ type: "indexes-not-saved" }),
+    );
   }
 } catch (error) {
   reportError(error);

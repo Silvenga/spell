@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { AppearanceButton } from "./AppearanceButton";
 import type { SpellClient } from "./features/spell/spell-client";
+import { OfflineButton } from "./OfflineButton";
 import { SettingsButton } from "./SettingsButton";
 import mark from "./spell.svg";
 import { SpellingSurface } from "./spelling/SpellingSurface";
@@ -63,6 +64,7 @@ export function App({ client }: { client: SpellClient }) {
         <SpellingSurface client={client} nerdMode={nerdMode} />
       </main>
       <footer className="mt-auto flex justify-center pb-6">
+        {import.meta.env.PROD && <OfflineButton status={client.offline} />}
         <a
           href="https://github.com/Silvenga/spell"
           target="_blank"

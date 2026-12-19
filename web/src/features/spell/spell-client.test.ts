@@ -20,11 +20,35 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 const result: SuggestionResult = { spelling: "NoWord", edit: null, suggestions: [] };
+
+test("When saving indexes fails then spelling should keep the current query and skip registration", async () => {
+  vi.stubEnv("PROD", true);
+  const register = vi.fn<ServiceWorkerContainer["register"]>();
+  const serviceWorker = Object.assign(new EventTarget(), {
+    register,
+    getRegistration: () => Promise.resolve(undefined),
+  });
+  vi.stubGlobal("navigator", { serviceWorker });
+  vi.stubGlobal("caches", {});
+  const client = new SpellClient();
+  worker.onmessage({ data: { type: "ready" } });
+  client.suggest("mist", 5);
+  const snapshot = client.getSnapshot();
+
+  worker.onmessage({ data: { type: "indexes-not-saved" } });
+  await Promise.resolve();
+
+  expect(register).not.toHaveBeenCalled();
+  expect(client.offline.getSnapshot().current).toBe("failed");
+  expect(client.getSnapshot()).toBe(snapshot);
+  client.dispose();
+});
 
 test("When Nerd Mode changes mid-query then the client should refresh only the latest edit and discard stale evidence", () => {
   const client = new SpellClient();

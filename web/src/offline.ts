@@ -1,4 +1,5 @@
 export const OFFLINE_CACHE = "spell-offline";
+export const CHECK_OFFLINE = "check-offline";
 
 export async function openOfflineCache() {
   const cache = await caches.open(OFFLINE_CACHE);

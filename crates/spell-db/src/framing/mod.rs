@@ -1,5 +1,6 @@
 mod artifact_kind;
 mod byte_reader;
+mod compressed_index;
 mod directory_entry;
 #[cfg(test)]
 mod fixtures;
@@ -16,6 +17,7 @@ mod writer;
 
 pub use artifact_kind::ArtifactKind;
 use byte_reader::ByteReader;
+use compressed_index::CompressedIndex;
 pub use directory_entry::{DirectoryEntry, SectionId};
 #[cfg(test)]
 pub use fixtures::Fixtures;

@@ -4,6 +4,10 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum WriteError {
+    #[error("packed index exceeds 64 MiB")]
+    TooLarge,
+    #[error("could not compress the index within 64 MiB")]
+    Compression,
     #[error(transparent)]
     Layout(#[from] LayoutError),
     #[error("section {id} has {length} bytes, expected a multiple of {width}")]

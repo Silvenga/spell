@@ -25,6 +25,8 @@ RUN --network=none --mount=from=sources,source=/spell/.cache/spell-gen,target=/s
     target/release/spell-gen --cache /sources --output /indexes
 
 FROM chef AS wasm
+RUN apt-get update && apt-get install -y --no-install-recommends clang llvm && \
+    rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/tools \
     rustup target add wasm32-unknown-unknown && \

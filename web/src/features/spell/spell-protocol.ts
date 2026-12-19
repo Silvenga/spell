@@ -12,7 +12,7 @@ export type Database = DatabaseStats & {
   indexLoadMs: number;
   wasmInitMs: number;
   constructionMs: number;
-  files: { name: string; bytes: number; digest: string }[];
+  files: { name: keyof DatabaseStats["decodedBytes"]; bytes: number; digest: string }[];
 };
 
 export type QueryStats = {

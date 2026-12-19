@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn when_the_directory_follows_the_digest_then_read_should_require_regeneration() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes.drain(56..64);
         bytes[16..20].copy_from_slice(&136_u32.to_le_bytes());
 
@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn when_metadata_is_invalid_then_read_should_reject_it_before_the_directory() {
         for tag in [*b"e\0\0\0", *b"EN\0\0", *b"e\0n\0", *b"engl", [255; 4]] {
-            let mut bytes = Fixtures::lexicon();
+            let mut bytes = Fixtures::packed_lexicon();
             bytes[56..60].copy_from_slice(&tag);
 
             let result = read_lexicon_header(&bytes);
@@ -146,7 +146,7 @@ mod tests {
             assert_eq!(result, Err(ReadError::Layout(LayoutError::InvalidLanguage)));
         }
         for length in [0_u32, 65536, u32::MAX] {
-            let mut bytes = Fixtures::lexicon();
+            let mut bytes = Fixtures::packed_lexicon();
             bytes[56..60].copy_from_slice(b"en\0\0");
             bytes[60..64].copy_from_slice(&length.to_le_bytes());
 
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn when_magic_is_wrong_then_read_should_reject_the_header() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[0] = 0;
 
         let result = read_lexicon_header(&bytes);
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn when_version_is_two_then_read_should_reject_the_header() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[8] = 2;
 
         let result = read_lexicon_header(&bytes);
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn when_the_section_count_is_invalid_then_read_should_fail_before_the_directory() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[20..24].copy_from_slice(&u32::MAX.to_le_bytes());
 
         let result = read_lexicon_header(&bytes[..64]);
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn when_the_file_length_is_wrong_then_read_should_reject_the_header() {
-        let bytes = Fixtures::lexicon();
+        let bytes = Fixtures::packed_lexicon();
 
         let result = read_lexicon_header(&bytes[..143]);
 

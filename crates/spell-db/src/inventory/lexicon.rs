@@ -28,6 +28,10 @@ impl Lexicon {
         self.frame.digest()
     }
 
+    pub fn decoded_len(&self) -> usize {
+        self.frame.sections().decoded_len()
+    }
+
     pub fn language(&self) -> &str {
         self.frame.sections().language()
     }
@@ -120,12 +124,12 @@ mod tests {
 
     #[test]
     fn when_a_word_has_no_observations_then_it_should_still_be_a_member() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[136..140].copy_from_slice(&0_u32.to_le_bytes());
         let known = LookupKey::new("a");
         let missing = LookupKey::new("dog");
 
-        let lexicon = Lexicon::open(bytes, None).unwrap();
+        let lexicon = Lexicon::open(Fixtures::encode(&bytes), None).unwrap();
 
         assert!(lexicon.contains(&known));
         assert_eq!(lexicon.frequency(lexicon.id(&known).unwrap()), Some(0));
@@ -163,12 +167,12 @@ mod tests {
 
     #[test]
     fn when_a_count_is_missing_from_a_valid_frame_then_open_should_reject_it() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes.truncate(140);
         bytes[16..20].copy_from_slice(&140_u32.to_le_bytes());
         bytes[104..108].copy_from_slice(&1_u32.to_le_bytes());
 
-        let error = Lexicon::open(bytes, None).unwrap_err();
+        let error = Lexicon::open(Fixtures::encode(&bytes), None).unwrap_err();
 
         assert_eq!(
             error,

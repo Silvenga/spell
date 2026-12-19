@@ -61,6 +61,15 @@ impl Engine {
         self.lexicon.language()
     }
 
+    /// Packed bytes retained for the lexicon, correction, and completion indexes.
+    pub fn index_decoded_bytes(&self) -> [usize; 3] {
+        [
+            self.lexicon.decoded_len(),
+            self.correction.decoded_len(),
+            self.completion.decoded_len(),
+        ]
+    }
+
     pub fn index_sources(&self) -> [(&'static str, &[Source]); 3] {
         [
             ("lexicon", self.lexicon.sources()),

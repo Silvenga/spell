@@ -1,5 +1,5 @@
 use crate::Sha256Digest;
-use crate::framing::{ArtifactKind, Header, ReadError, Sections};
+use crate::framing::{ArtifactKind, CompressedIndex, Header, ReadError, Sections};
 
 #[derive(Debug)]
 pub struct LexiconFrame {
@@ -9,8 +9,13 @@ pub struct LexiconFrame {
 
 impl LexiconFrame {
     pub fn open(bytes: Vec<u8>, expected: Option<Sha256Digest>) -> Result<Self, ReadError> {
-        let sections = Sections::read(bytes, ArtifactKind::Lexicon, Header::NO_LEXICON_DIGEST)?;
-        let digest = sections.verify_digest(expected)?;
+        let index = CompressedIndex::new(&bytes)?;
+        let digest = index.verify_digest(expected)?;
+        let sections = Sections::read(
+            index.decode()?,
+            ArtifactKind::Lexicon,
+            Header::NO_LEXICON_DIGEST,
+        )?;
         Ok(Self { sections, digest })
     }
 
@@ -44,12 +49,13 @@ impl LexiconFrame {
         kind: ArtifactKind,
         expected: Option<Sha256Digest>,
     ) -> Result<Sections, ReadError> {
-        let sections = Sections::read(bytes, kind, self.digest)?;
+        let index = CompressedIndex::new(&bytes)?;
+        if expected.is_some() {
+            index.verify_digest(expected)?;
+        }
+        let sections = Sections::read(index.decode()?, kind, self.digest)?;
         if sections.language() != self.sections.language() {
             return Err(ReadError::LanguageMismatch);
-        }
-        if expected.is_some() {
-            sections.verify_digest(expected)?;
         }
         Ok(sections)
     }
@@ -61,18 +67,21 @@ mod tests {
     use crate::framing::fixtures::Fixtures;
 
     #[test]
-    fn when_opening_a_lexicon_then_sections_should_reuse_the_input_allocation() {
+    fn when_opening_a_lexicon_then_sections_should_reuse_the_decoded_allocation() {
         let bytes = Fixtures::lexicon();
-        let offsets = bytes[120..132].as_ptr();
-        let frequencies = bytes[136..144].as_ptr();
 
         let frame = LexiconFrame::open(bytes, Some(Fixtures::LEXICON_DIGEST)).unwrap();
         let counts = frame.sections().records::<4>(3).unwrap();
+        let packed = frame.sections().packed_bytes();
 
         assert_eq!(frame.digest, Fixtures::LEXICON_DIGEST);
         assert_eq!(frame.sections().get(1), Some(b"acat".as_slice()));
-        assert_eq!(frame.sections().get(2).unwrap().as_ptr(), offsets);
-        assert_eq!(counts.as_flattened().as_ptr(), frequencies);
+        assert_eq!(packed, Fixtures::packed_lexicon());
+        assert_eq!(
+            frame.sections().get(2).unwrap().as_ptr(),
+            packed[120..132].as_ptr()
+        );
+        assert_eq!(counts.as_flattened().as_ptr(), packed[136..144].as_ptr());
         assert_eq!(frame.sections().records::<8>(3), None);
         assert_eq!(frame.sections().get(0), None);
         assert_eq!(frame.sections().get(4), None);
@@ -83,7 +92,6 @@ mod tests {
         let lexicon = Fixtures::lexicon();
         let frame = LexiconFrame::open(lexicon, None).unwrap();
         let bytes = Fixtures::correction();
-        let codes = bytes[208..224].as_ptr();
 
         let sections = frame
             .open_correction(bytes, Some(Fixtures::CORRECTION_DIGEST))
@@ -91,14 +99,16 @@ mod tests {
 
         assert_eq!(sections.records::<16>(1), Some([].as_slice()));
         assert_eq!(sections.records::<4>(1), None);
-        assert_eq!(sections.get(3).unwrap().as_ptr(), codes);
+        assert_eq!(
+            sections.get(3).unwrap().as_ptr(),
+            sections.packed_bytes()[208..224].as_ptr()
+        );
         assert_eq!(sections.get(9), Some([].as_slice()));
     }
 
     #[test]
-    fn when_opening_completion_then_sections_should_reuse_the_index_allocation() {
+    fn when_opening_completion_then_sections_should_reuse_the_decoded_allocation() {
         let bytes = Fixtures::completion();
-        let continuations = bytes[160..168].as_ptr();
 
         let sections = {
             let lexicon = Fixtures::lexicon();
@@ -109,14 +119,17 @@ mod tests {
         };
 
         assert_eq!(sections.get(1), Some(b"of".as_slice()));
-        assert_eq!(sections.get(4).unwrap().as_ptr(), continuations);
+        assert_eq!(
+            sections.get(4).unwrap().as_ptr(),
+            sections.packed_bytes()[160..168].as_ptr()
+        );
     }
 
     #[test]
     fn when_only_a_unigram_count_changes_then_both_indexes_should_be_rejected() {
-        let mut lexicon = Fixtures::lexicon();
+        let mut lexicon = Fixtures::packed_lexicon();
         lexicon[140] = 8;
-        let frame = LexiconFrame::open(lexicon, None).unwrap();
+        let frame = LexiconFrame::open(Fixtures::encode(&lexicon), None).unwrap();
 
         let correction = frame
             .open_correction(Fixtures::correction(), None)
@@ -133,9 +146,10 @@ mod tests {
     fn when_only_an_index_payload_changes_then_its_file_digest_should_detect_it() {
         let lexicon = Fixtures::lexicon();
         let frame = LexiconFrame::open(lexicon, None).unwrap();
-        let mut completion = Fixtures::completion();
+        let mut completion = Fixtures::decode(&Fixtures::completion());
         // Change the continuation count while preserving the directory and lexicon binding.
         completion[164..168].copy_from_slice(&6_u32.to_le_bytes());
+        let completion = Fixtures::encode(&completion);
 
         let bound = frame.open_completion(completion.clone(), None);
         let verified = frame.open_completion(completion, Some(Fixtures::COMPLETION_DIGEST));

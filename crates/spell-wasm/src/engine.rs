@@ -14,8 +14,17 @@ extern "C" {
 pub struct DatabaseStats<'a> {
     version: u32,
     language: &'a str,
+    #[serde(rename = "decodedBytes")]
+    decoded_bytes: IndexSizes,
     sources: Vec<(&'static str, Vec<DatabaseSource<'a>>)>,
     counts: Vec<(&'static str, usize)>,
+}
+
+#[derive(Serialize, Tsify)]
+pub struct IndexSizes {
+    lexicon: usize,
+    correction: usize,
+    completion: usize,
 }
 
 #[derive(Serialize, Tsify)]
@@ -87,9 +96,15 @@ impl Engine {
     }
 
     pub fn statistics(&self) -> Result<<DatabaseStats<'static> as Tsify>::JsType, JsError> {
+        let [lexicon, correction, completion] = self.engine.index_decoded_bytes();
         let stats = DatabaseStats {
             version: spell::Engine::FORMAT_VERSION,
             language: self.engine.language(),
+            decoded_bytes: IndexSizes {
+                lexicon,
+                correction,
+                completion,
+            },
             sources: self
                 .engine
                 .index_sources()

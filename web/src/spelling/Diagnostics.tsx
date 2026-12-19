@@ -135,7 +135,7 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
               </div>
               <div>
                 <dt>
-                  <Hint text="Copying the indexes into WASM memory, then opening and validating them.">
+                  <Hint text="Copying the indexes into WASM memory, then decompressing and validating them.">
                     Engine
                   </Hint>
                 </dt>
@@ -184,22 +184,24 @@ export const Diagnostics = memo(function Diagnostics({ database, lastQuery }: Di
                 <tr>
                   <th scope="col">Index</th>
                   <th scope="col">SHA-256</th>
-                  <th scope="col">Size</th>
+                  <th scope="col">Packed size</th>
                 </tr>
               </thead>
               <tbody>
                 {database.files.map(({ name, bytes, digest }) => (
-                  <tr key={name} className="max-[22rem]:grid max-[22rem]:grid-cols-2">
+                  <tr key={name} className="mobile:grid mobile:grid-cols-[1fr_auto]">
                     <th scope="row" className="capitalize">
                       {FILES[name] ? <Hint text={FILES[name]}>{name}</Hint> : name}
                     </th>
-                    <td className="text-center font-mono text-xs max-[22rem]:col-span-2 max-[22rem]:row-start-2 max-[22rem]:text-left">
+                    <td className="mobile:row-start-2 mobile:text-left text-center font-mono text-xs">
                       <Hint text={digest}>{`${digest.slice(0, 8)}...${digest.slice(-8)}`}</Hint>
                     </td>
-                    <td className="text-right">
+                    <td className="mobile:col-start-2 mobile:row-span-2 mobile:row-start-1 text-right">
                       <Hint
-                        text={`${bytes.toLocaleString()} bytes`}
-                      >{`${(bytes / 1_048_576).toFixed(2)} MiB`}</Hint>
+                        text={`${bytes.toLocaleString()} bytes in the packed file. ${(database.decodedBytes[name] / 1_048_576).toFixed(2)} MiB decoded (${database.decodedBytes[name].toLocaleString()} bytes).`}
+                      >
+                        {`${(bytes / 1_048_576).toFixed(2)} MiB packed`}
+                      </Hint>
                     </td>
                   </tr>
                 ))}

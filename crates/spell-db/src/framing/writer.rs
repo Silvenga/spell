@@ -1,4 +1,4 @@
-use crate::framing::{ArtifactKind, Header, Layout, LexiconFrame, WriteError};
+use crate::framing::{ArtifactKind, CompressedIndex, Header, Layout, LexiconFrame, WriteError};
 use crate::{LayoutError, Sha256Digest, Source};
 
 pub struct Writer;
@@ -67,6 +67,9 @@ impl Writer {
         let metadata = Source::encode(sources)?;
         let length = u32::try_from(metadata.len()).map_err(|_| LayoutError::Overflow)?;
         let layout = Layout::new(kind, lexicon_digest, &counts, language, length)?;
+        if layout.header().file_len as usize > CompressedIndex::LIMIT {
+            return Err(WriteError::TooLarge);
+        }
         let mut bytes = Vec::new();
         bytes.try_reserve_exact(layout.header().file_len as usize)?;
         layout.header().write_to(&mut bytes);
@@ -78,7 +81,7 @@ impl Writer {
             bytes.resize(entry.offset as usize, 0);
             bytes.extend_from_slice(section);
         }
-        Ok(bytes)
+        CompressedIndex::encode(&bytes)
     }
 }
 
@@ -107,8 +110,7 @@ mod tests {
         let frame = LexiconFrame::open(inventory.clone(), None).unwrap();
         let mut index_sources = sources;
         index_sources[0].name = "Phrases".into();
-        let mut bytes =
-            Writer::completion(&frame, &[&[], &[0; 4], &[], &[]], &index_sources).unwrap();
+        let bytes = Writer::completion(&frame, &[&[], &[0; 4], &[], &[]], &index_sources).unwrap();
 
         let index = frame.open_completion(bytes.clone(), None).unwrap();
 
@@ -116,16 +118,19 @@ mod tests {
         assert_eq!(frame.sections().sources()[0].name, "Dictionary");
         assert_eq!(index.language(), "en");
         assert_eq!(index.sources(), index_sources);
+        let mut bytes = Fixtures::decode(&bytes);
         bytes[56..58].copy_from_slice(b"fr");
         assert_eq!(
-            frame.open_completion(bytes, None).unwrap_err(),
+            frame
+                .open_completion(Fixtures::encode(&bytes), None)
+                .unwrap_err(),
             ReadError::LanguageMismatch
         );
         for invalid in [0xff, b'\t', b'\n', 0] {
-            let mut malformed = inventory.clone();
+            let mut malformed = Fixtures::decode(&inventory);
             malformed[112] = invalid;
             assert_eq!(
-                LexiconFrame::open(malformed, None).unwrap_err(),
+                LexiconFrame::open(Fixtures::encode(&malformed), None).unwrap_err(),
                 ReadError::Layout(LayoutError::InvalidSources)
             );
         }
@@ -216,9 +221,9 @@ mod tests {
     #[test]
     fn when_the_lexicon_changes_then_indexes_should_bind_to_the_new_digest() {
         let original = Fixtures::lexicon();
-        let mut changed = original.clone();
+        let mut changed = Fixtures::packed_lexicon();
         changed[140] = 8;
-        let lexicon = LexiconFrame::open(changed, None).unwrap();
+        let lexicon = LexiconFrame::open(Fixtures::encode(&changed), None).unwrap();
         let old = LexiconFrame::open(original, None).unwrap();
         let sections: &[&[u8]] = &[&[], &[0; 4], &[], &[]];
 

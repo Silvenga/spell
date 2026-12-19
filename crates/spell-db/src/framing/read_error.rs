@@ -3,6 +3,10 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ReadError {
+    #[error("compressed or decoded index exceeds 64 MiB")]
+    TooLarge,
+    #[error("expected one complete Zstandard frame; regenerate the indexes with spell-gen")]
+    InvalidFrame,
     #[error("legacy v1 layout without metadata; regenerate the indexes with spell-gen")]
     LegacyLayout,
     #[error("index language differs from the lexicon")]

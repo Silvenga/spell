@@ -1,6 +1,5 @@
 use crate::framing::{ArtifactKind, DirectoryEntry, Layout, ReadError, SectionId};
 use crate::{Sha256Digest, Source};
-use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
 pub struct Sections {
@@ -34,12 +33,13 @@ impl Sections {
         &self.sources
     }
 
-    pub fn verify_digest(&self, expected: Option<Sha256Digest>) -> Result<Sha256Digest, ReadError> {
-        let digest = Sha256::digest(&self.bytes).into();
-        if expected.is_some_and(|hash| hash != digest) {
-            return Err(ReadError::DigestMismatch);
-        }
-        Ok(digest)
+    pub fn decoded_len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    #[cfg(test)]
+    pub fn packed_bytes(&self) -> &[u8] {
+        &self.bytes
     }
 
     pub fn get(&self, id: SectionId) -> Option<&[u8]> {
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn when_a_lexicon_has_a_nonzero_binding_then_read_should_reject_it() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[24] = 1;
 
         let error = read_lexicon(bytes).unwrap_err();
@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn when_a_directory_is_cut_despite_a_matching_length_then_read_should_return_truncated() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes.truncate(111);
         bytes[16..20].copy_from_slice(&111_u32.to_le_bytes());
 
@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn when_bytes_are_appended_then_read_should_reject_even_an_adjusted_length() {
         for declared in [144_u32, 145] {
-            let mut bytes = Fixtures::lexicon();
+            let mut bytes = Fixtures::packed_lexicon();
             bytes.push(0);
             bytes[16..20].copy_from_slice(&declared.to_le_bytes());
 
@@ -118,7 +118,7 @@ mod tests {
     fn when_a_directory_entry_is_noncanonical_then_read_should_reject_it() {
         // Second entry: duplicate ID, overlap, misalignment, gap, or incorrect width.
         for (offset, value) in [(80, 1_u32), (84, 112), (84, 117), (84, 128), (92, 8)] {
-            let mut bytes = Fixtures::lexicon();
+            let mut bytes = Fixtures::packed_lexicon();
             bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 
             let error = read_lexicon(bytes).unwrap_err();
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn when_the_element_product_overflows_then_read_should_reject_it_before_slicing() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[88..92].copy_from_slice(&0x4000_0003_u32.to_le_bytes());
 
         let error = read_lexicon(bytes).unwrap_err();
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn when_padding_is_nonzero_then_read_should_reject_it() {
-        let mut bytes = Fixtures::lexicon();
+        let mut bytes = Fixtures::packed_lexicon();
         bytes[119] = 1;
 
         let error = read_lexicon(bytes).unwrap_err();

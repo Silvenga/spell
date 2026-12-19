@@ -6,25 +6,31 @@
 //! Directory rows: [section ID, file offset, element count, bytes per element].
 
 use crate::Sha256Digest;
+use crate::framing::CompressedIndex;
+use zstd::bulk;
 
 pub struct Fixtures;
 
 impl Fixtures {
     // Expected file hashes stay fixed so a change to any fixture byte fails verification.
     pub const LEXICON_DIGEST: Sha256Digest = [
-        226, 112, 33, 11, 30, 127, 94, 8, 186, 208, 182, 146, 218, 47, 167, 211, 209, 152, 168, 79,
-        58, 139, 244, 204, 56, 202, 150, 74, 127, 68, 181, 158,
+        145, 138, 129, 207, 145, 129, 95, 233, 174, 131, 12, 40, 37, 237, 235, 134, 187, 228, 0,
+        112, 90, 138, 124, 199, 57, 73, 241, 194, 193, 245, 35, 119,
     ];
     pub const CORRECTION_DIGEST: Sha256Digest = [
-        216, 2, 87, 112, 194, 172, 184, 33, 27, 11, 35, 9, 107, 62, 231, 47, 155, 163, 121, 84,
-        226, 235, 71, 69, 131, 189, 80, 253, 67, 25, 148, 47,
+        84, 74, 181, 218, 219, 16, 72, 5, 94, 131, 114, 201, 232, 157, 54, 93, 161, 227, 27, 224,
+        202, 110, 171, 98, 184, 25, 240, 228, 58, 187, 135, 183,
     ];
     pub const COMPLETION_DIGEST: Sha256Digest = [
-        45, 54, 45, 145, 191, 211, 184, 15, 255, 138, 132, 46, 131, 50, 174, 188, 55, 202, 203, 97,
-        37, 199, 17, 34, 50, 20, 236, 155, 251, 84, 63, 211,
+        20, 166, 5, 223, 183, 17, 68, 238, 222, 48, 123, 45, 28, 176, 255, 108, 56, 5, 65, 177,
+        119, 64, 71, 192, 91, 62, 47, 179, 170, 22, 95, 129,
     ];
 
     pub fn lexicon() -> Vec<u8> {
+        Self::encode(&Self::packed_lexicon())
+    }
+
+    pub fn packed_lexicon() -> Vec<u8> {
         let mut bytes = Self::header(
             [1, 1, 144, 3],
             [0; 32],
@@ -49,7 +55,7 @@ impl Fixtures {
             &[[1, 112, 0, 1], [2, 112, 1, 4], [3, 120, 0, 4]],
         );
         bytes.extend([0; 8]); // String offset and padding
-        bytes
+        Self::encode(&bytes)
     }
 
     pub fn correction() -> Vec<u8> {
@@ -71,7 +77,7 @@ impl Fixtures {
         bytes.extend([0; 16]); // Two absent code pairs
         bytes.extend([0; 8]); // String offset and padding
         bytes.extend([0; 8]); // Target list start and padding
-        bytes
+        Self::encode(&bytes)
     }
 
     pub fn completion() -> Vec<u8> {
@@ -92,7 +98,7 @@ impl Fixtures {
         bytes.extend([0, 1, 0].into_iter().flat_map(u32::to_le_bytes));
         bytes.extend([0; 4]); // Padding
         bytes.extend([1, 5].into_iter().flat_map(u32::to_le_bytes));
-        bytes
+        Self::encode(&bytes)
     }
 
     pub fn empty_completion() -> Vec<u8> {
@@ -107,7 +113,7 @@ impl Fixtures {
             ],
         );
         bytes.extend([0; 8]); // String offset and padding
-        bytes
+        Self::encode(&bytes)
     }
 
     pub fn two_contexts() -> Vec<u8> {
@@ -128,7 +134,17 @@ impl Fixtures {
         // "of" -> a (3), cat (5). "time of" -> cat (2).
         bytes.extend([0, 1, 0, 2, 1, 2].into_iter().flat_map(u32::to_le_bytes));
         bytes.extend([0, 3, 1, 5, 1, 2].into_iter().flat_map(u32::to_le_bytes));
-        bytes
+        Self::encode(&bytes)
+    }
+
+    pub fn encode(packed: &[u8]) -> Vec<u8> {
+        let mut file = (packed.len() as u32).to_le_bytes().to_vec();
+        file.extend(bulk::compress(packed, 19).unwrap());
+        file
+    }
+
+    pub fn decode(bytes: &[u8]) -> Vec<u8> {
+        CompressedIndex::new(bytes).unwrap().decode().unwrap()
     }
 
     fn header(fields: [u32; 4], digest: Sha256Digest, directory: &[[u32; 4]]) -> Vec<u8> {

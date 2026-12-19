@@ -46,6 +46,10 @@ impl CompletionIndex {
         self.sections.language()
     }
 
+    pub fn decoded_len(&self) -> usize {
+        self.sections.decoded_len()
+    }
+
     pub fn sources(&self) -> &[Source] {
         self.sections.sources()
     }
@@ -165,10 +169,11 @@ mod tests {
             (184, 0, CompletionError::TargetOrder(1)),
             (196, 0, CompletionError::ZeroCount(2)),
         ] {
-            let mut bytes = Fixtures::two_contexts();
+            let mut bytes = Fixtures::decode(&Fixtures::two_contexts());
             bytes[offset] = value;
 
-            let error = CompletionIndex::open(&lexicon, bytes, None).unwrap_err();
+            let error =
+                CompletionIndex::open(&lexicon, Fixtures::encode(&bytes), None).unwrap_err();
 
             assert_eq!(error, expected, "byte {offset} changed to {value}");
         }

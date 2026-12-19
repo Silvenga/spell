@@ -29,6 +29,10 @@ impl CorrectionIndex {
         self.sections.language()
     }
 
+    pub fn decoded_len(&self) -> usize {
+        self.sections.decoded_len()
+    }
+
     pub fn sources(&self) -> &[Source] {
         self.sections.sources()
     }
@@ -133,9 +137,9 @@ mod tests {
 
     #[test]
     fn when_only_a_unigram_changes_then_open_should_reject_the_stale_index() {
-        let mut inventory = Fixtures::lexicon();
+        let mut inventory = Fixtures::packed_lexicon();
         inventory[136..140].copy_from_slice(&4_u32.to_le_bytes());
-        let lexicon = Lexicon::open(inventory, None).unwrap();
+        let lexicon = Lexicon::open(Fixtures::encode(&inventory), None).unwrap();
         let bytes = Fixtures::correction();
 
         let error = CorrectionIndex::open(&lexicon, bytes, None).unwrap_err();

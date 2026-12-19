@@ -157,7 +157,8 @@ test("When inspecting a different database then Nerd Mode should use its languag
           language: "fr",
           sources: [["lexicon", [source]]],
           counts: [],
-          files: [],
+          decodedBytes: { lexicon: 2097152, correction: 0, completion: 0 },
+          files: [{ name: "lexicon", bytes: 524288, digest: "a".repeat(64) }],
           startupMs: 1,
           indexLoadMs: 1,
           wasmInitMs: 1,
@@ -171,6 +172,8 @@ test("When inspecting a different database then Nerd Mode should use its languag
 
   expect(screen.getByText("fr", { selector: "dd" })).toBeDefined();
   expect(screen.getByText(source.version)).toBeDefined();
+  fireEvent.click(screen.getByText("0.50 MiB packed"));
+  expect(await screen.findByText(/2\.00 MiB decoded/)).toBeDefined();
   expect(screen.getByRole("link", { name: source.name }).getAttribute("href")).toBe(source.url);
   expect(screen.getByRole("link", { name: source.license }).getAttribute("href")).toBe(
     source.licenseUrl,

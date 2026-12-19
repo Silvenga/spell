@@ -1,4 +1,4 @@
-use super::{Candidate, Distances, OsaDistance};
+use super::{Candidate, Channel, Distances, OsaDistance};
 use crate::query::Query;
 use spell_db::{CorrectionIndex, EditSearch, LexicalId, Lexicon, PhoneticCodes};
 use spell_text::LookupKey;
@@ -44,6 +44,23 @@ impl<'a> CorrectionSearch<'a> {
                 .into_iter()
                 .map(|(id, distances)| self.candidate(id, Some(distances))),
         );
+    }
+
+    pub fn score(&self, candidates: &mut [Candidate]) {
+        let Some(mut channel) = self
+            .index
+            .edit_model()
+            .and_then(|model| Channel::new(model, self.query.as_str()))
+        else {
+            return;
+        };
+        for candidate in candidates {
+            let word = self
+                .lexicon
+                .word(candidate.id)
+                .expect("validated correction posting");
+            candidate.channel = channel.score(word, candidate.frequency);
+        }
     }
 
     fn fuzzy_prefixes(&mut self) -> BTreeMap<LexicalId, Distances> {
@@ -128,6 +145,7 @@ impl<'a> CorrectionSearch<'a> {
             verified_edit: false,
             shared_sound: self.codes.shares_sound(codes),
             mapped: false,
+            channel: None,
         }
     }
 }
@@ -219,6 +237,7 @@ mod tests {
                 verified_edit: false,
                 shared_sound: true,
                 mapped: false,
+                channel: None,
             }
         );
     }
@@ -311,6 +330,7 @@ mod tests {
                 verified_edit: true,
                 shared_sound: true,
                 mapped: true,
+                channel: None,
             }
         );
         assert_eq!(candidates[1].id, field);

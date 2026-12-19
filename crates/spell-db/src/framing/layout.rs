@@ -16,8 +16,8 @@ impl Layout {
         language: &str,
         sources_len: u32,
     ) -> Result<Self, LayoutError> {
-        let widths = kind.widths();
-        let mut end = Self::sources_start(kind)?
+        let widths = kind.widths_for(counts.len())?;
+        let mut end = Self::sources_start(counts.len())?
             .checked_add(sources_len)
             .ok_or(LayoutError::Overflow)?;
         let mut directory = Vec::with_capacity(widths.len());
@@ -45,11 +45,12 @@ impl Layout {
     ) -> Result<Self, ReadError> {
         let mut reader = ByteReader::new(bytes);
         let header = Header::read(&mut reader, kind, lexicon_digest)?;
-        let mut end = Self::sources_start(kind)?
+        let widths = kind.widths_for(header.section_count as usize)?;
+        let mut end = Self::sources_start(widths.len())?
             .checked_add(header.sources_len)
             .ok_or(LayoutError::Overflow)?;
-        let mut directory = Vec::with_capacity(kind.widths().len());
-        for (&width, id) in kind.widths().iter().zip(1..) {
+        let mut directory = Vec::with_capacity(widths.len());
+        for (&width, id) in widths.iter().zip(1..) {
             let entry = DirectoryEntry::read(&mut reader, id, width, end)?;
             let padding = bytes
                 .get(end as usize..entry.offset as usize)
@@ -77,9 +78,8 @@ impl Layout {
         &self.directory
     }
 
-    pub fn sources_start(kind: ArtifactKind) -> Result<u32, LayoutError> {
-        let section_count =
-            u32::try_from(kind.widths().len()).map_err(|_| LayoutError::Overflow)?;
+    pub fn sources_start(section_count: usize) -> Result<u32, LayoutError> {
+        let section_count = u32::try_from(section_count).map_err(|_| LayoutError::Overflow)?;
         let directory_len = section_count
             .checked_mul(DirectoryEntry::SIZE)
             .ok_or(LayoutError::Overflow)?;

@@ -15,7 +15,7 @@ pub use completion::{CompletionError, CompletionIndex, ContinuationBucket, Globa
 #[cfg(feature = "writer")]
 pub use corrections::CorrectionBuilder;
 pub use corrections::{
-    CorrectionError, CorrectionIndex, EditIndexError, EditSearch, MisspellingIndexError,
+    CorrectionError, CorrectionIndex, EditIndexError, EditModel, EditSearch, MisspellingIndexError,
     PhoneticCodes, PhoneticIndexError,
 };
 #[cfg(feature = "writer")]

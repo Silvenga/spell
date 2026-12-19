@@ -1,3 +1,4 @@
+use crate::edit_trainer::EditTrainer;
 use crate::sources::Sources;
 use anyhow::{Context, Result, ensure};
 use spell_db::{LexiconBuilder, Source};
@@ -7,10 +8,12 @@ use std::io::BufRead;
 
 pub struct Lexicon {
     counts: BTreeMap<LookupKey, u32>,
+    trainer: EditTrainer,
 }
 
 impl Lexicon {
     pub fn read(inventory: impl BufRead, sentences: impl BufRead) -> Result<Self> {
+        let mut trainer = EditTrainer::new();
         let counts = {
             let mut counts = BTreeMap::new();
 
@@ -23,6 +26,7 @@ impl Lexicon {
             for line in sentences.lines() {
                 let row = line.context("Cannot read Leipzig sentence")?;
                 for token in Sources::sentence_tokens(&row)? {
+                    trainer.observe(token.key());
                     if let Some(count) = counts.get_mut(token.key()) {
                         *count = count.checked_add(1).context("Unigram count exceeds u32")?;
                     }
@@ -30,10 +34,14 @@ impl Lexicon {
             }
             counts
         };
-        Ok(Self { counts })
+        Ok(Self { counts, trainer })
     }
 
-    pub fn build(self) -> Result<Vec<u8>> {
+    pub fn into_trainer(self) -> EditTrainer {
+        self.trainer
+    }
+
+    pub fn build(&self) -> Result<Vec<u8>> {
         let entries = self.counts.iter().map(|(key, count)| (key, *count));
         let inventory = Source {
             name: "English Speller Database (ESDB)".into(),

@@ -1,5 +1,6 @@
 mod completions;
 mod corrections;
+mod edit_trainer;
 mod lexicon;
 mod output;
 mod sources;
@@ -25,18 +26,24 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let sources = Sources::open(&args.cache)?;
+    let mut sources = Sources::open(&args.cache)?;
     let mut output = Output::new(args.output, &args.cache)?;
 
-    let inventory = Lexicon::read(sources.inventory, sources.unigram_sentences)?.build()?;
+    let words = Lexicon::read(sources.inventory, &mut sources.unigram_sentences)?;
+    let inventory = words.build()?;
+    let trainer = words.into_trainer();
     output.stage("lexicon", &inventory)?;
     let lexicon = spell_db::Lexicon::open(inventory, None)?;
 
-    let corrections = Corrections::read(sources.spelling_pairs, &lexicon)?;
-    output.stage("correction", &corrections.build(&lexicon)?)?;
+    let corrections = Corrections::read(&mut sources.spelling_pairs, &lexicon)?;
+    let model = corrections.train(trainer)?;
+    output.stage("correction", &corrections.build(&lexicon, model.as_ref())?)?;
+    if model.is_some() {
+        output.add_model_notice(&mut sources.spelling_pairs, &mut sources.unigram_sentences)?;
+    }
 
     let completions = Completions::read(sources.phrase_sentences, &lexicon)?;
     output.stage("completion", &completions.build(&lexicon)?)?;
 
-    output.publish()
+    output.publish(sources.spelling_pairs)
 }

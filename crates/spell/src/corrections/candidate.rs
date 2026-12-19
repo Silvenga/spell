@@ -1,8 +1,8 @@
-use super::Distances;
+use super::{ChannelScore, Distances};
 use spell_db::LexicalId;
 use std::cmp::Reverse;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Candidate {
     pub id: LexicalId,
     pub distances: Distances,
@@ -10,6 +10,7 @@ pub struct Candidate {
     pub verified_edit: bool,
     pub shared_sound: bool,
     pub mapped: bool,
+    pub channel: Option<ChannelScore>,
 }
 
 impl Candidate {

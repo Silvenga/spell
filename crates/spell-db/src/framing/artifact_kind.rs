@@ -9,8 +9,13 @@ pub enum ArtifactKind {
 }
 
 impl ArtifactKind {
+    const LEGACY_CORRECTION_SECTIONS: usize = 9;
+
     pub fn widths_for(self, section_count: usize) -> Result<&'static [u32], LayoutError> {
         let widths = self.widths();
+        if self == Self::Correction && section_count == Self::LEGACY_CORRECTION_SECTIONS {
+            return Ok(&widths[..section_count]);
+        }
         if section_count != widths.len() {
             return Err(LayoutError::SectionCount {
                 kind: self,
@@ -39,6 +44,7 @@ impl ArtifactKind {
                 4,  // Misspelling byte offsets
                 4,  // Target list starts by misspelling
                 4,  // Target lexical IDs
+                1,  // Versioned edit model bytes (absent from legacy indexes)
             ],
             Self::Completion => &[
                 1,  // Anchor UTF-8 bytes

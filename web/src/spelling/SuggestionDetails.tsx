@@ -15,6 +15,14 @@ const METHODS: Record<string, { name: string; hint: string }> = {
     name: "Whole-word correction",
     hint: "Ranks whole words by listed corrections, edit distance, phonetic match, and word frequency. Ignores context.",
   },
+  "Contextual edit model": {
+    name: "Contextual correction",
+    hint: "Compares the word and its prefixes. Among listed corrections, longer phrase matches and then higher phrase counts take priority over the score.",
+  },
+  "Whole-word edit model": {
+    name: "Whole-word correction",
+    hint: "Alternates with contextual results. Ranks listed corrections first, then uses the word score without a phrase bonus.",
+  },
 };
 
 const BOOLEAN_VALUES = new Map([
@@ -44,6 +52,10 @@ const EVIDENCE: Record<string, Evidence> = {
     hint: "Whether this is a documented correction for the entered spelling. Listed corrections take priority.",
     values: BOOLEAN_VALUES,
   },
+  "Listed priority": {
+    hint: "For competing listed corrections, a longer phrase match wins. A higher phrase count breaks a tie, then the contextual score decides.",
+    values: new Map([["Phrase length, count, then score", "Phrase first"]]),
+  },
   "Word distance": {
     hint: "Edits needed to match the whole word. Each insertion, deletion, substitution, or swap of adjacent letters counts as one.",
   },
@@ -53,6 +65,21 @@ const EVIDENCE: Record<string, Evidence> = {
   "Adjusted cost (half-edits)": {
     label: "Cost (half-edits)",
     hint: "Lower is better. min(2 x word distance, 2 x prefix distance + 1) minus 2 for a one-word context or 3 for a two-word context.",
+  },
+  "Log frequency prior": {
+    hint: "Adds 0.5 to the word frequency and takes the natural logarithm. More common words get a higher starting score.",
+  },
+  "Word score": {
+    hint: "Adds the log weight of all minimum-edit ways to type this word to its frequency prior. Higher scores rank better within the same method and priority. Scores are not probabilities.",
+  },
+  "Prefix score": {
+    hint: "Best score for a nonempty prefix shorter than the word, minus 4.5 for the untyped ending. Uses the frequency of the full word.",
+  },
+  "Context bonus": {
+    hint: "Adds 9 for a match with the previous word or 13.5 for a match with the previous two words.",
+  },
+  "Contextual score": {
+    hint: "The higher of the word and prefix scores, plus the context bonus. Ties use edit cost, phrase evidence, sound, frequency, and dictionary order.",
   },
   Frequency: {
     label: "Word frequency",

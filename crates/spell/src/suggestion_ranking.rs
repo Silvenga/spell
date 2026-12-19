@@ -35,6 +35,10 @@ impl SuggestionRanking {
         // Prefix-only candidates are appended after the conventional ranking.
         let conventional = candidates.len();
         search.merge_prefixes(&mut candidates);
+        search.score(&mut candidates);
+        Self::rerank(&mut candidates[..conventional], |candidate| {
+            Some((candidate.mapped, Tier::Global, candidate.channel?.whole))
+        });
 
         let mut capped: Vec<_> = candidates
             .iter()
@@ -43,10 +47,41 @@ impl SuggestionRanking {
             .map(|(index, candidate)| (Score::new(candidate, completer.tier(candidate.id)), index))
             .collect();
         capped.sort_unstable();
+        Self::rerank(&mut capped, |(score, index)| {
+            let candidate = candidates[*index];
+            let tier = score.context.0;
+            let preference = if candidate.mapped { tier } else { Tier::Global };
+            Some((
+                candidate.mapped,
+                preference,
+                candidate.channel?.contextual(tier),
+            ))
+        });
         Self {
             candidates,
             conventional,
             capped,
+        }
+    }
+
+    // Keep unsupported words in their baseline slots. Sorting only comparable
+    // scores preserves transitivity, with baseline order breaking exact ties.
+    fn rerank<T: Copy>(items: &mut [T], key: impl Fn(&T) -> Option<(bool, Tier, f64)>) {
+        let mut slots = Vec::new();
+        let mut scored = Vec::new();
+        for item in items {
+            if let Some(score) = key(item) {
+                scored.push((score, *item));
+                slots.push(item);
+            }
+        }
+        scored.sort_by(|(a, _), (b, _)| {
+            b.0.cmp(&a.0)
+                .then_with(|| b.1.cmp(&a.1))
+                .then_with(|| b.2.total_cmp(&a.2))
+        });
+        for (slot, (_, item)) in slots.into_iter().zip(scored) {
+            *slot = item;
         }
     }
 
@@ -77,7 +112,7 @@ impl SuggestionRanking {
 }
 
 // Derived ordering applies the tie-breakers in field order, lowest score first.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Score {
     unmapped: bool,
     half_edits: i64,
@@ -114,6 +149,22 @@ mod tests {
     use crate::query::Query;
     use spell_db::{CompletionBuilder, CompletionIndex};
     use spell_text::LookupKey;
+
+    #[test]
+    fn when_some_scores_are_unavailable_then_ranking_should_preserve_slots_and_ties() {
+        let mut baseline = ["low", "unsupported", "equal a", "equal b"];
+
+        SuggestionRanking::rerank(&mut baseline, |word| {
+            let score = match *word {
+                "unsupported" => return None,
+                "low" => 0.0,
+                _ => 1.0,
+            };
+            Some((false, Tier::Global, score))
+        });
+
+        assert_eq!(baseline, ["equal a", "unsupported", "equal b", "low"]);
+    }
 
     #[test]
     fn when_sources_overlap_then_capped_ranking_should_keep_mappings_and_unique_rivals() {

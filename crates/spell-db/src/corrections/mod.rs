@@ -8,6 +8,7 @@ mod edit_index;
 #[cfg(feature = "writer")]
 mod edit_index_builder;
 mod edit_key;
+mod edit_model;
 mod edit_record;
 mod misspelling_index;
 #[cfg(feature = "writer")]
@@ -30,6 +31,7 @@ pub use edit_index::EditIndexError;
 use edit_index_builder::EditIndexBuilder;
 use edit_key::EditKey;
 pub use edit_key::EditSearch;
+pub use edit_model::EditModel;
 use edit_record::{EditRecord, EditRecordBytes};
 use misspelling_index::MisspellingIndex;
 pub use misspelling_index::MisspellingIndexError;

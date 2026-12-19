@@ -153,11 +153,77 @@ mod tests {
     use super::*;
     use crate::Spelling;
     use spell_db::{
-        CompletionBuilder, CompletionError, CorrectionBuilder, CorrectionError, LexiconBuilder,
-        LexiconError,
+        CompletionBuilder, CompletionError, CorrectionBuilder, CorrectionError, EditModel,
+        LexiconBuilder, LexiconError,
     };
     use spell_text::LookupKey;
     use std::error::Error;
+
+    #[test]
+    fn when_listed_targets_compete_then_phrase_evidence_should_precede_the_channel_score() {
+        let [query, first, second] = ["evalution", "evaluation", "evolution"].map(LookupKey::new);
+        let [weak, strong, lone, tied] = ["weak", "strong", "lone", "tied"].map(LookupKey::new);
+        let [longer, phrase] = ["longer", "phrase"].map(LookupKey::new);
+        let bytes = LexiconBuilder::build([(&first, 500), (&second, 1)]).unwrap();
+        let lexicon = Lexicon::open(bytes.clone(), None).unwrap();
+        let phrases = CompletionBuilder::build(
+            &lexicon,
+            [
+                ([&weak, &first], 1),
+                ([&weak, &second], 2),
+                ([&strong, &first], 3),
+                ([&strong, &second], 100),
+                ([&lone, &second], 1),
+                ([&tied, &first], 2),
+                ([&tied, &second], 2),
+                ([&phrase, &first], 100),
+            ],
+            [([&longer, &phrase, &second], 1)],
+        )
+        .unwrap();
+        let rates = (0..EditModel::CELLS)
+            .map(|i| if EditModel::supported(i) { 0.001 } else { 0.0 })
+            .collect();
+        let model = EditModel::from_rates(rates).unwrap();
+
+        for targets in [[&first, &second], [&second, &first]] {
+            let correction = CorrectionBuilder::build_with_model(
+                &lexicon,
+                targets.map(|target| (&query, target)),
+                &[],
+                Some(&model),
+            )
+            .unwrap();
+            let engine = Engine::new(bytes.clone(), correction, phrases.clone()).unwrap();
+            for (input, expected) in [
+                ("weak evalution", "evolution"),
+                ("strong evalution", "evolution"),
+                ("lone evalution", "evolution"),
+                ("longer phrase evalution", "evolution"),
+                ("tied evalution", "evaluation"),
+                ("absent evalution", "evaluation"),
+            ] {
+                let ordinary = engine.suggest(input, 6);
+                let explained = engine.explain(input, 6);
+
+                assert_eq!(ordinary.suggestions()[0].word(), expected, "{input}");
+                assert_eq!(ordinary.suggestions().len(), 2);
+                assert!(
+                    ordinary
+                        .suggestions()
+                        .iter()
+                        .map(|s| s.text())
+                        .eq(explained.suggestions().iter().map(|s| s.text()))
+                );
+                assert!(
+                    explained.suggestions()[0]
+                        .metadata()
+                        .iter()
+                        .any(|(key, _)| *key == "Contextual score")
+                );
+            }
+        }
+    }
 
     #[test]
     fn when_both_indexes_match_then_construction_should_succeed() {

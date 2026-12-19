@@ -41,7 +41,8 @@ const COUNTS: Record<string, { label?: string; hint: string }> = {
 
 const FILES: Record<string, string> = {
   lexicon: "Words and their frequencies. The other indexes reference each word by ID.",
-  correction: "Spelling patterns, phonetic codes, and listed corrections.",
+  correction:
+    "Spelling patterns, phonetic codes, listed corrections, and the learned edit model when present.",
   completion: "Contexts and phrase counts used to rank suggestions.",
 };
 

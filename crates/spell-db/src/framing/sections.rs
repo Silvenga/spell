@@ -15,7 +15,7 @@ impl Sections {
         lexicon_digest: Sha256Digest,
     ) -> Result<Self, ReadError> {
         let layout = Layout::read(&bytes, kind, lexicon_digest)?;
-        let start = Layout::sources_start(kind)? as usize;
+        let start = Layout::sources_start(layout.directory().len())? as usize;
         let end = start + layout.header().sources_len as usize;
         let sources = Source::read(&bytes[start..end])?;
         Ok(Self {

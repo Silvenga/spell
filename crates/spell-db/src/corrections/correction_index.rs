@@ -1,5 +1,6 @@
 use crate::corrections::{
-    CorrectionError, EditIndex, EditSearch, MisspellingIndex, PhoneticCodes, PhoneticIndex,
+    CorrectionError, EditIndex, EditModel, EditSearch, MisspellingIndex, PhoneticCodes,
+    PhoneticIndex,
 };
 use crate::framing::Sections;
 use crate::{LexicalId, Lexicon, Sha256Digest, Source};
@@ -8,6 +9,7 @@ use spell_text::LookupKey;
 #[derive(Debug)]
 pub struct CorrectionIndex {
     sections: Sections,
+    model: Option<EditModel>,
 }
 
 impl CorrectionIndex {
@@ -17,7 +19,8 @@ impl CorrectionIndex {
         expected: Option<Sha256Digest>,
     ) -> Result<Self, CorrectionError> {
         let sections = lexicon.frame().open_correction(bytes, expected)?;
-        let index = Self { sections };
+        let model = sections.get(10).map(EditModel::decode).transpose()?;
+        let index = Self { sections, model };
         let word_count = lexicon.len();
         index.edits().validate(word_count)?;
         index.phonetics().validate(word_count)?;
@@ -27,6 +30,10 @@ impl CorrectionIndex {
 
     pub fn language(&self) -> &str {
         self.sections.language()
+    }
+
+    pub fn edit_model(&self) -> Option<&EditModel> {
+        self.model.as_ref()
     }
 
     pub fn decoded_len(&self) -> usize {

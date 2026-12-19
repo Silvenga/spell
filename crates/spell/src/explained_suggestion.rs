@@ -1,7 +1,7 @@
 use crate::Suggestion;
 use crate::anchor::Anchor;
 use crate::completion::Tier;
-use crate::corrections::Candidate;
+use crate::corrections::{Candidate, ChannelScore};
 use crate::suggestion_ranking::Selection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,18 +42,38 @@ impl ExplainedSuggestion {
                 tier,
                 half_edits,
             } => {
-                explanation.add("Ranking", "Context-aware fuzzy");
+                let method = if candidate.channel.is_some() {
+                    "Contextual edit model"
+                } else {
+                    "Context-aware fuzzy"
+                };
+                explanation.add("Ranking", method);
                 explanation.add("Mapped misspelling", candidate.mapped);
                 explanation.add("Word distance", candidate.distances.full);
                 explanation.add("Prefix distance", candidate.distances.prefix);
-                explanation.add("Adjusted cost (half-edits)", half_edits);
+                if let Some(score) = candidate.channel {
+                    if candidate.mapped {
+                        explanation.add("Listed priority", "Phrase length, count, then score");
+                    }
+                    explanation.channel(score, Some(tier));
+                } else {
+                    explanation.add("Adjusted cost (half-edits)", half_edits);
+                }
                 explanation.context(anchor, tier);
                 explanation.correction(&candidate);
             }
             Selection::Conventional(candidate) => {
-                explanation.add("Ranking", "Conventional correction");
+                let method = if candidate.channel.is_some() {
+                    "Whole-word edit model"
+                } else {
+                    "Conventional correction"
+                };
+                explanation.add("Ranking", method);
                 explanation.add("Mapped misspelling", candidate.mapped);
                 explanation.add("Word distance", candidate.distances.full);
+                if let Some(score) = candidate.channel {
+                    explanation.channel(score, None);
+                }
                 explanation.correction(&candidate);
             }
         }
@@ -82,5 +102,17 @@ impl ExplainedSuggestion {
     fn correction(&mut self, candidate: &Candidate) {
         self.add("Shared sound", candidate.shared_sound);
         self.add("Frequency", candidate.frequency);
+    }
+
+    fn channel(&mut self, score: ChannelScore, tier: Option<Tier>) {
+        self.add("Log frequency prior", format!("{:.3}", score.prior));
+        self.add("Word score", format!("{:.3}", score.whole));
+        if let Some(tier) = tier {
+            if let Some(partial) = score.partial {
+                self.add("Prefix score", format!("{partial:.3}"));
+            }
+            self.add("Context bonus", ChannelScore::bonus(tier));
+            self.add("Contextual score", format!("{:.3}", score.contextual(tier)));
+        }
     }
 }

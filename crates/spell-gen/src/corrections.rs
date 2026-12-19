@@ -1,5 +1,7 @@
+use crate::edit_trainer::EditTrainer;
+use crate::sources::Sources;
 use anyhow::{Context, Result, bail, ensure};
-use spell_db::{CorrectionBuilder, Lexicon, Source};
+use spell_db::{CorrectionBuilder, EditModel, Lexicon, Source};
 use spell_text::{LookupKey, Tokenizer};
 use std::collections::BTreeSet;
 use std::io::BufRead;
@@ -41,7 +43,11 @@ impl Corrections {
         Ok(Self { pairs, revisions })
     }
 
-    pub fn build(self, lexicon: &Lexicon) -> Result<Vec<u8>> {
+    pub fn train(&self, trainer: EditTrainer) -> Result<Option<EditModel>> {
+        trainer.train(&self.pairs)
+    }
+
+    pub fn build(self, lexicon: &Lexicon, model: Option<&EditModel>) -> Result<Vec<u8>> {
         let pairs = self.pairs.iter().map(|(query, target)| (query, target));
         let mut revisions = Vec::with_capacity(self.revisions.len());
         for revision in self.revisions {
@@ -57,7 +63,7 @@ impl Corrections {
                 ));
             }
         }
-        let source = Source {
+        let mut source = Source {
             name: "English Wikipedia".into(),
             purpose: "Listed corrections".into(),
             version: match revisions.len() {
@@ -70,10 +76,22 @@ impl Corrections {
             license_url: "https://creativecommons.org/licenses/by-sa/4.0/".into(),
             revisions,
         };
-        Ok(CorrectionBuilder::build_with_sources(
+        let Some(model) = model else {
+            return Ok(CorrectionBuilder::build_with_sources(
+                lexicon,
+                pairs,
+                &[source],
+            )?);
+        };
+        source.purpose = format!("Listed corrections and edit model v{}", EditModel::VERSION);
+        source.attribution = "English Wikipedia contributors. Spell filtered, normalized, and merged the spelling pairs and estimated directional edit rates.".into();
+        let exposure =
+            Sources::leipzig("100K", "Character and character-pair counts for edit rates");
+        Ok(CorrectionBuilder::build_with_model(
             lexicon,
             pairs,
-            &[source],
+            &[source, exposure],
+            Some(model),
         )?)
     }
 }
@@ -92,10 +110,13 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None)?;
         let manifest = "1197210270\teigth\teight\n1197210270\teigth\teighth\n";
 
-        let bytes = Corrections::read(manifest.as_bytes(), &lexicon)?.build(&lexicon)?;
+        let corrections = Corrections::read(manifest.as_bytes(), &lexicon)?;
+        let model = corrections.train(EditTrainer::new())?;
+        let bytes = corrections.build(&lexicon, model.as_ref())?;
         let index = CorrectionIndex::open(&lexicon, bytes, None)?;
 
         assert_eq!(index.misspelling_targets(&LookupKey::new("eigth")).len(), 2);
+        assert!(index.edit_model().is_some());
         assert_eq!(
             index.sources()[0].revisions,
             ["https://en.wikipedia.org/wiki/Special:PermanentLink/1197210270"]
@@ -121,7 +142,7 @@ mod tests {
         let lexicon = Lexicon::open(inventory, None)?;
         let manifest = "https://example.org/1\tfiel\tfield\nhttps://example.org/2\tfiel\tfield\n";
 
-        let bytes = Corrections::read(manifest.as_bytes(), &lexicon)?.build(&lexicon)?;
+        let bytes = Corrections::read(manifest.as_bytes(), &lexicon)?.build(&lexicon, None)?;
         let index = CorrectionIndex::open(&lexicon, bytes, None)?;
 
         assert_eq!(index.misspelling_pair_count(), 1);
@@ -129,6 +150,28 @@ mod tests {
             index.sources()[0].revisions,
             ["https://example.org/1", "https://example.org/2"]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn when_pairs_cannot_train_then_the_index_should_keep_all_listed_corrections() -> Result<()> {
+        let inventory = lexicon::Lexicon::read(b"street\n".as_slice(), io::empty())?.build()?;
+        let lexicon = Lexicon::open(inventory, None)?;
+        for (manifest, count, trained) in [
+            ("", 0, false),
+            ("1\tstraße\tstreet\n", 1, false),
+            ("1\tstraße\tstreet\n2\tstret\tstreet\n", 2, true),
+        ] {
+            let corrections = Corrections::read(manifest.as_bytes(), &lexicon)?;
+
+            let model = corrections.train(EditTrainer::new())?;
+            let bytes = corrections.build(&lexicon, model.as_ref())?;
+            let index = CorrectionIndex::open(&lexicon, bytes, None)?;
+
+            assert_eq!(index.misspelling_pair_count(), count);
+            assert_eq!(index.edit_model().is_some(), trained);
+            assert_eq!(index.sources().len(), 1 + usize::from(trained));
+        }
         Ok(())
     }
 

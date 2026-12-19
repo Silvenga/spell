@@ -694,7 +694,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "spell"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "spell-db",
  "spell-text",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "spell-db"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rphonetic",
  "sha2",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "spell-eval"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "assert_fs",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "spell-gen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "assert_fs",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "spell-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "unicode-normalization",
  "unicode-properties",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "spell-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "spell",

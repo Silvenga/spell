@@ -6,6 +6,12 @@ Or... I spell so bad that traditional spell check gives up, so I made this for m
 
 Spell is a Rust library, a harness to build precomputed indexes, and a offline PWA where the engine runs under WASM. The engine is designed to be fast, providing realtime suggestions at 60hz.
 
+## Demo
+
+See it in action: [Demo](https://spell.service.garland.silvenga.com/) (or with [Nerd Mode enabled](https://spell.service.garland.silvenga.com/#nerd)).
+
+![Screenshot](./docs/screenshot-light.webp)
+
 ## Internals
 
 The engine combines several classical natural language processing techniques:

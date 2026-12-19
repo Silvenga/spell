@@ -3,19 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#5145d9" />
+    <meta name="theme-color" content="#f5f6fd" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/spell-192.png" />
     <title>Spell</title>
     <script>
+      const root = document.documentElement;
       try {
         const appearance = localStorage.getItem("appearance");
         if (appearance === "light" || appearance === "dark") {
-          document.documentElement.dataset.appearance = appearance;
+          root.dataset.appearance = appearance;
         }
       } catch {
-        // Assume storage is blocked, fallback to system preference.
+        // Use the system preference when storage is blocked.
       }
+
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+      // Mirror the page colors and appearance rules in styles.css before it loads.
+      function updateThemeColor() {
+        const appearance = root.dataset.appearance;
+        const dark = appearance === "dark" || (appearance !== "light" && systemDark.matches);
+        themeColor.content = dark ? "#10111a" : "#f5f6fd";
+      }
+
+      updateThemeColor();
+      systemDark.addEventListener("change", updateThemeColor);
+      new MutationObserver(updateThemeColor).observe(root, {
+        attributeFilter: ["data-appearance"],
+      });
     </script>
     <link rel="icon" href="/src/spell.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
